@@ -1,0 +1,56 @@
+/** Print area on the mockup, as fractions (0–1) of the mockup image. */
+export interface PrintArea {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+/** GET /api/personalize/products/:parentId */
+export type PersonalizeSpec =
+  | { enabled: false; parentProductId: string }
+  | {
+      enabled: true;
+      parentProductId: string;
+      vendor: string;
+      /** No standard artwork: a design is needed to buy it. */
+      requiresDesign: boolean;
+      uploadsEnabled: boolean;
+      maxUploadBytes: number;
+      /** Pixel size of the print-ready file the vendor expects. */
+      printWidth: number;
+      printHeight: number;
+      dpi: number | null;
+      mockupUrl: string | null;
+      area: PrintArea;
+    };
+
+export interface UploadedImage {
+  url: string;
+  width: number;
+  height: number;
+  contentType: string;
+}
+
+/** How the artwork sits in the print area: scale 1 = fit; x/y offsets as fractions of the area. */
+export interface DesignPlacement {
+  scale: number;
+  x: number;
+  y: number;
+  rotation?: number;
+  text?: string;
+  artworkWidth?: number;
+  artworkHeight?: number;
+}
+
+export interface DesignSummary {
+  id: string;
+  parentProductId: string;
+  previewUrl: string;
+  vendorPreviewUrl: string | null;
+  printFileUrl: string;
+  printWidth: number;
+  printHeight: number;
+  lowResolution: boolean;
+  createdAt: string;
+}

@@ -3,6 +3,7 @@
 export interface CartItemRequest {
   productId: string;  // UUID
   quantity: number;   // 1–999
+  designId?: string | null; // print on demand: the shopper's design
 }
 
 export interface CartItemUpdateRequest {
@@ -13,7 +14,12 @@ export interface CartItemUpdateRequest {
 export interface CartLineInput {
   productId: string;
   quantity: number;
+  /** Print on demand: a personalized line is its own line. */
+  designId?: string | null;
 }
+
+/** A line's identity: the product, plus its design when personalized. */
+export const lineKey = (l: { productId: string; designId?: string | null }) => `${l.productId}|${l.designId ?? ""}`;
 
 // ─── Responses ───────────────────────────────────────────────────────────────
 
@@ -38,6 +44,9 @@ export interface CartItemResponse {
   available: boolean;         // false if product was deactivated after being added
   brand?: string | null;      // CONTRACT A6
   discount?: number;          // this line's share of the promo discount (B1)
+  /** Print on demand: set on a personalized line (primaryImageUrl is then the design preview). */
+  designId?: string | null;
+  personalization?: { designId: string; previewUrl: string; vendorPreviewUrl: string | null } | null;
 }
 
 /** A promo code the server accepted for this cart (CONTRACT B1). */

@@ -399,8 +399,8 @@ function OrderCard({
             </p>
           )}
           <div className="oc-items">
-            {o.items.map((i) => (
-              <div className="oc-item" key={i.productId}>
+            {o.items.map((i, n) => (
+              <div className="oc-item" key={`${i.productId}-${n}`}>
                 <Thumb src={i.imageUrl} />
                 <Link href={productHref(i)}>
                   <b>{i.productName}</b>

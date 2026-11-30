@@ -10,6 +10,7 @@ import type {
   GootenCatalogRow,
   GootenLink,
   GootenOrderRow,
+  GootenPrintSpec,
   GootenProductDetail,
   GootenShipMethod,
   GootenStatus,
@@ -602,7 +603,12 @@ function ProductsTab() {
                   <td className="num">{l.variants}</td>
                   <td className="num">{priceText(l)}</td>
                   <td className="num">{l.markupPercent}%</td>
-                  <td>{l.printFileUrl ? <span className="pill p-ok">Set</span> : <span className="pill p-warn">Missing</span>}</td>
+                  <td>
+                    {l.printFileUrl ? <span className="pill p-ok">Set</span> : l.customizable ? null : <span className="pill p-warn">Missing</span>}
+                    {l.customizable && (
+                      <span className="pill p-info" style={l.printFileUrl ? { marginLeft: 4 } : undefined}>Personalized</span>
+                    )}
+                  </td>
                   <td className="sub">{whenText(l.createdAt)}{l.importedBy ? <div>{l.importedBy}</div> : null}</td>
                 </tr>
               ))
@@ -626,22 +632,49 @@ function PrintFileDrawer({ link, onClose, onSaved }: { link: GootenLink | null; 
   const [value, setValue] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [customizable, setCustomizable] = useState(false);
+  const [spec, setSpec] = useState<GootenPrintSpec | null>(null);
+  const [sku, setSku] = useState("");
+  const [loadingSpec, setLoadingSpec] = useState(false);
+  const [specErr, setSpecErr] = useState<string | null>(null);
   useEffect(() => {
     setValue(link?.printFileUrl ?? "");
     setErr(null);
+    setCustomizable(link?.customizable ?? false);
+    setSpec(link?.printSpec ?? null);
+    setSku(link?.printSpec?.vendorSku ?? link?.vendorSkus[0] ?? "");
+    setSpecErr(null);
   }, [link]);
+
+  const loadSpec = async () => {
+    if (!link) return;
+    setLoadingSpec(true);
+    setSpecErr(null);
+    try {
+      const loaded = (await gootenService.loadPrintSpec(link.id, sku || undefined)).data.data ?? null;
+      // Keep the mockup and placement staff already tuned.
+      setSpec(loaded && spec ? { ...loaded, mockupUrl: spec.mockupUrl ?? loaded.mockupUrl, area: spec.area } : loaded);
+    } catch (e) {
+      setSpecErr(getApiErrorMessage(e, "Couldn't read the print area from Gooten"));
+    } finally {
+      setLoadingSpec(false);
+    }
+  };
 
   const save = async () => {
     if (!link) return;
     const v = value.trim();
-    if (!/^https?:\/\//i.test(v)) return setErr("Enter an http:// or https:// URL.");
+    if (v && !/^https?:\/\//i.test(v)) return setErr("Enter an http:// or https:// URL.");
+    if (!v && !customizable) return setErr("Add a print file, or let shoppers upload their own design.");
+    if (customizable && !spec) return setSpecErr("Load the print area from Gooten first.");
+    if (spec?.mockupUrl && !/^https?:\/\//i.test(spec.mockupUrl)) return setSpecErr("The mockup image must be an http:// or https:// URL.");
     setBusy(true);
     try {
-      await gootenService.updateLink(link.id, { printFileUrl: v });
-      toast("Print file saved");
+      await gootenService.updateLink(link.id, { printFileUrl: v || undefined, customizable, printSpec: spec });
+      toast("Saved");
       onSaved();
     } catch (e) {
-      setErr(getApiErrorMessage(e, "Couldn't save the print file"));
+      setErr(getApiErrorMessage(e, "Couldn't save"));
     } finally {
       setBusy(false);
     }
@@ -664,7 +697,14 @@ function PrintFileDrawer({ link, onClose, onSaved }: { link: GootenLink | null; 
         <div className="fld">
           <label htmlFor="pf-url">Print file URL</label>
           <input className={`inp ${err ? "bad" : ""}`} id="pf-url" type="url" placeholder="https://…/design.png" value={value} onChange={(e) => setValue(e.target.value)} />
-          {err ? <span className="err-text">{err}</span> : <span className="hint">A public, high-resolution image. Gooten downloads it and prints it on every unit of this product.</span>}
+          {err ? (
+            <span className="err-text">{err}</span>
+          ) : (
+            <span className="hint">
+              A public, high-resolution image Gooten prints on every unit sold without a shopper&apos;s design.
+              {customizable ? " Leave it empty to make a design required." : ""}
+            </span>
+          )}
         </div>
         {link?.printFileUrl ? (
           <div className="fld">
@@ -672,8 +712,140 @@ function PrintFileDrawer({ link, onClose, onSaved }: { link: GootenLink | null; 
             <Thumb src={link.printFileUrl} />
           </div>
         ) : null}
+
+        <h3 style={{ margin: "8px 0 0" }}>Customer personalization</h3>
+        <div className="fld">
+          <label style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: 600 }}>
+            <input type="checkbox" className="chk" checked={customizable} onChange={(e) => setCustomizable(e.target.checked)} />
+            Let shoppers upload their own design
+          </label>
+          <span className="hint">
+            Shoppers place their artwork on the product page with a live preview. Their print file goes to Gooten with the order.
+          </span>
+        </div>
+
+        <div className="fld">
+          <label htmlFor="pz-sku">Print area from Gooten SKU</label>
+          <div style={{ display: "flex", gap: 8 }}>
+            <select className="inp" id="pz-sku" value={sku} onChange={(e) => setSku(e.target.value)} style={{ flex: 1 }}>
+              {(link?.vendorSkus ?? []).map((s) => (
+                <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+            <button type="button" className="btn btn-secondary" onClick={loadSpec} disabled={loadingSpec || !sku}>
+              {loadingSpec ? "Loading…" : spec ? "Reload" : "Load from Gooten"}
+            </button>
+          </div>
+          {specErr ? (
+            <span className="err-text">{specErr}</span>
+          ) : spec ? (
+            <span className="hint">
+              Print file {spec.width.toLocaleString()} × {spec.height.toLocaleString()} px
+              {spec.dpi ? ` at ${spec.dpi} DPI (${(spec.width / spec.dpi).toFixed(1)}″ × ${(spec.height / spec.dpi).toFixed(1)}″)` : ""}
+              {spec.spaceId ? ` · space ${spec.spaceId}` : ""}
+            </span>
+          ) : (
+            <span className="hint">Reads the printable area from Gooten&apos;s product templates.</span>
+          )}
+        </div>
+
+        {spec && <PrintAreaEditor spec={spec} onChange={setSpec} />}
       </div>
     </Drawer>
+  );
+}
+
+/**
+ * Where the print area sits on the mockup shoppers see: a dashed box over the
+ * mockup, moved and sized with percent fields. Its shape follows Gooten's
+ * print size, so only width is free; height follows the aspect ratio.
+ */
+function PrintAreaEditor({ spec, onChange }: { spec: GootenPrintSpec; onChange: (s: GootenPrintSpec) => void }) {
+  const [ratio, setRatio] = useState(1);
+  const a = spec.area;
+  const pct = (v: number) => Math.round(v * 1000) / 10;
+  /** Area height as a share of the mockup's height, from its width and both aspect ratios. */
+  const heightFor = (w: number) => (w * ratio * spec.height) / spec.width;
+  const set = (patch: Partial<GootenPrintSpec["area"]>) => {
+    const next = { ...a, ...patch };
+    if (patch.w !== undefined) next.h = heightFor(patch.w);
+    next.w = Math.min(Math.max(next.w, 0.05), 1);
+    next.h = Math.min(Math.max(next.h, 0.05), 1);
+    next.x = Math.min(Math.max(next.x, 0), 1 - next.w);
+    next.y = Math.min(Math.max(next.y, 0), 1 - next.h);
+    onChange({ ...spec, area: next });
+  };
+  // Once the mockup's real shape is known, the box keeps Gooten's print shape on it.
+  useEffect(() => {
+    const h = heightFor(a.w);
+    if (Math.abs(h - a.h) > 0.002) set({ w: a.w });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ratio]);
+  const field = (key: "x" | "y" | "w", label: string) => (
+    <div className="fld">
+      <label htmlFor={`pa-${key}`}>{label} (%)</label>
+      <input
+        className="inp"
+        id={`pa-${key}`}
+        type="number"
+        min={key === "w" ? 5 : 0}
+        max={100}
+        step={0.5}
+        value={pct(a[key])}
+        onChange={(e) => set({ [key]: Number(e.target.value) / 100 })}
+      />
+    </div>
+  );
+
+  return (
+    <>
+      <div className="fld">
+        <label htmlFor="pa-mockup">Mockup image</label>
+        <input
+          className="inp"
+          id="pa-mockup"
+          type="url"
+          placeholder="https://…/blank-product.png"
+          value={spec.mockupUrl ?? ""}
+          onChange={(e) => onChange({ ...spec, mockupUrl: e.target.value.trim() || null })}
+        />
+        <span className="hint">A plain photo of the blank product. Shoppers see their design on it.</span>
+      </div>
+      <div style={{ position: "relative", maxWidth: 320, border: "1px solid var(--line)", borderRadius: 8, overflow: "hidden", background: "#F2F4F7" }}>
+        {spec.mockupUrl ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={spec.mockupUrl}
+            alt="Mockup"
+            style={{ display: "block", width: "100%" }}
+            onLoad={(e) => {
+              const img = e.currentTarget;
+              if (img.naturalHeight) setRatio(img.naturalWidth / img.naturalHeight);
+            }}
+          />
+        ) : (
+          <div style={{ aspectRatio: "1", display: "grid", placeItems: "center", fontSize: 12, color: "var(--muted)" }}>No mockup</div>
+        )}
+        <div
+          aria-hidden="true"
+          style={{
+            position: "absolute",
+            left: `${a.x * 100}%`,
+            top: `${a.y * 100}%`,
+            width: `${a.w * 100}%`,
+            height: `${a.h * 100}%`,
+            border: "2px dashed #12355B",
+            background: "rgba(22,121,76,.12)",
+          }}
+        />
+      </div>
+      <div className="vgrid" style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+        {field("x", "Left")}
+        {field("y", "Top")}
+        {field("w", "Width")}
+      </div>
+      <span className="hint">Height follows Gooten&apos;s print shape: {pct(a.h)}% of the mockup.</span>
+    </>
   );
 }
 
@@ -773,8 +945,15 @@ function OrdersTab({ testMode, onSent }: { testMode: boolean; onSent: () => void
                       <div className="sub">{o.shipTo}</div>
                     </td>
                     <td className="sub">
-                      {o.items.map((i) => (
-                        <div key={i.sku}>{i.quantity} × {i.productName}</div>
+                      {o.items.map((i, n) => (
+                        <div key={`${i.sku}-${n}`}>
+                          {i.quantity} × {i.productName}
+                          {i.designId && (
+                            <a className="sub" href={i.imageUrl ?? "#"} target="_blank" rel="noreferrer" style={{ marginLeft: 6 }}>
+                              Customer design
+                            </a>
+                          )}
+                        </div>
                       ))}
                     </td>
                     <td><OrderPill status={o.status} /></td>

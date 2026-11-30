@@ -39,7 +39,7 @@ import type {
   ShippingAddressInput,
   ShippingMethod,
 } from "@/types/api/order.types";
-import type { TaxDestination } from "@/types/api/cart.types";
+import { lineKey, type TaxDestination } from "@/types/api/cart.types";
 import { DayloraIcon } from "../DayloraIcons";
 import { baseProductName, usd } from "./catalog";
 import { CART_NOTICE_KEY, lineProblem } from "./DayloraCart";
@@ -518,7 +518,7 @@ function CheckoutForm({
 
   const items = useMemo(() => cart?.items ?? [], [cart]);
   const cartSig = useMemo(
-    () => items.map((i) => `${i.productId}:${i.quantity}`).sort().join("|"),
+    () => items.map((i) => `${lineKey(i)}:${i.quantity}`).sort().join("|"),
     [items]
   );
 
@@ -997,7 +997,7 @@ function CheckoutForm({
             const v = [l.color, l.size].filter(Boolean).join(" · ") || l.variantName || "";
             const was = l.mrp && l.mrp > l.unitPrice ? l.mrp * l.quantity : 0;
             return (
-              <li key={l.productId}>
+              <li key={lineKey(l)}>
                 <span className="m">
                   {l.primaryImageUrl ? (
                     // eslint-disable-next-line @next/next/no-img-element

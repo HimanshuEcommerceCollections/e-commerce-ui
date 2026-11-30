@@ -21,7 +21,8 @@ export type AccountView =
   | "credit"
   | "security"
   | "notifications"
-  | "privacy";
+  | "privacy"
+  | "tickets";
 
 export const NAV_GROUPS: { group: string; items: { v: AccountView; icon: string; label: string }[] }[] = [
   {
@@ -33,6 +34,7 @@ export const NAV_GROUPS: { group: string; items: { v: AccountView; icon: string;
       { v: "buyagain", icon: "cart", label: "Buy again" },
       { v: "saved", icon: "heart", label: "Saved items" },
       { v: "reviews", icon: "star", label: "Your reviews" },
+      { v: "tickets", icon: "headset", label: "Help & tickets" },
     ],
   },
   {
@@ -60,6 +62,8 @@ export interface AccountShell {
   summary: AccountSummary | null;
   /** Re-reads the summary (nav badges, overview tiles) after a change. */
   refreshSummary: () => void;
+  /** Re-reads how many help tickets are waiting on the shopper (nav badge). */
+  refreshTickets: () => void;
   /** Switches section (pushes #view; from an order page, navigates to /account#view). */
   go: (v: AccountView) => void;
   signOut: () => void;
@@ -68,6 +72,7 @@ export interface AccountShell {
 export const AccountShellContext = createContext<AccountShell>({
   summary: null,
   refreshSummary: () => {},
+  refreshTickets: () => {},
   go: () => {},
   signOut: () => {},
 });

@@ -50,6 +50,8 @@ export interface OrderItem {
   color:            string | null;
   size:             string | null;
   imageUrl:         string | null;
+  /** Print on demand: the shopper personalized this line (imageUrl is their design preview). */
+  designId?:        string | null;
   unitPrice:        number;
   quantity:         number;
   lineTotal:        number;
@@ -178,6 +180,7 @@ export interface OrderSummaryItem {
   color:       string | null;
   size:        string | null;
   imageUrl:    string | null;
+  designId?:   string | null;  // print on demand: personalized line
   quantity:    number;
   /** Contract B3. */
   parentId?:    string | null;

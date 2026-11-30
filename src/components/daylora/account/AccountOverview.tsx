@@ -71,8 +71,8 @@ export function OverviewView() {
           {h.line && <p className="oc-sub trk-line">{h.line}</p>}
           <Steps order={recent} />
           <div className="oc-items">
-            {recent.items.map((i) => (
-              <div className="oc-item" key={i.productId}>
+            {recent.items.map((i, n) => (
+              <div className="oc-item" key={`${i.productId}-${n}`}>
                 <Thumb src={i.imageUrl} />
                 <span>
                   <b>{i.productName}</b>

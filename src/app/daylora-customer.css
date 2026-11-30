@@ -382,3 +382,27 @@
   .cx .tbl{min-width:0}
   .cx .tbl-wrap{overflow:visible}
 }
+
+/* Your account > Help & tickets */
+.cx .tk-list{list-style:none;margin:0;padding:0;display:grid;gap:var(--s-3)}
+.cx .tk-row{width:100%;text-align:left;display:grid;gap:6px;cursor:pointer;font:inherit;color:inherit}
+.cx .tk-row:hover{border-color:var(--leaf)}
+.cx .tk-row.wait{border-left:4px solid var(--save)}
+.cx .tk-top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:var(--s-2) var(--s-3);align-items:center}
+.cx .tk-top b{font-size:16px;color:var(--navy)}
+.cx .tk-meta{font-size:13px;color:var(--muted)}
+.cx .tk-prev{font-size:14px;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cx .tk-form{display:grid;gap:var(--s-4);margin-top:var(--s-4)}
+.cx .tk-form textarea{padding:var(--s-3);min-height:120px;resize:vertical}
+.cx .tk-actions{display:flex;flex-wrap:wrap;gap:var(--s-3)}
+.cx .tk-err{font-size:13px;font-weight:500;color:var(--low-stock)}
+.cx .tk-back{background:none;border:0;padding:0;margin-bottom:var(--s-3);cursor:pointer}
+.cx .tk-thread{list-style:none;margin:var(--s-4) 0 0;padding:0;display:grid;gap:var(--s-3)}
+.cx .tk-msg{display:flex}
+.cx .tk-msg.you{justify-content:flex-end}
+.cx .tk-bub{max-width:min(640px,92%);padding:var(--s-3) var(--s-4);border:1px solid var(--line);border-radius:var(--r-lg);background:#fff}
+.cx .tk-msg.you .tk-bub{background:var(--mint-50);border-color:var(--mint)}
+.cx .tk-who{display:flex;gap:var(--s-3);align-items:baseline;justify-content:space-between;font-size:13px}
+.cx .tk-who small{color:var(--muted)}
+.cx .tk-body{white-space:pre-wrap;overflow-wrap:anywhere;margin-top:4px}
+.cx .pill.warn{background:var(--peach-50);color:var(--save)}

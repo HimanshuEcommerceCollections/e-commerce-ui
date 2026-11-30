@@ -5,6 +5,7 @@ import type {
   GootenImportRequest,
   GootenLink,
   GootenOrderRow,
+  GootenPrintSpec,
   GootenProductDetail,
   GootenShipMethod,
   GootenStatus,
@@ -21,8 +22,14 @@ const gootenService = {
   importProduct: (id: number, body: GootenImportRequest) =>
     api.post<ApiResponse<{ parentId: string; name: string; variants: number }>>(`${BASE}/catalog/${id}/import`, body),
   links: () => api.get<ApiResponse<GootenLink[]>>(`${BASE}/products`),
-  updateLink: (id: string, body: { printFileUrl: string }) =>
-    api.patch<ApiResponse<{ id: string; printFileUrl: string | null }>>(`${BASE}/products/${id}`, body),
+  updateLink: (id: string, body: { printFileUrl?: string; customizable?: boolean; printSpec?: GootenPrintSpec | null }) =>
+    api.patch<ApiResponse<{ id: string; printFileUrl: string | null; customizable: boolean; printSpec: GootenPrintSpec | null }>>(
+      `${BASE}/products/${id}`,
+      body,
+    ),
+  /** Reads the print area of one of the product's SKUs from Gooten (not saved until updateLink). */
+  loadPrintSpec: (id: string, vendorSku?: string) =>
+    api.post<ApiResponse<GootenPrintSpec>>(`${BASE}/products/${id}/print-spec`, { vendorSku }),
   orders: () => api.get<ApiResponse<GootenOrderRow[]>>(`${BASE}/orders`),
   submitOrder: (orderId: string, shipMethod: GootenShipMethod) =>
     api.post<ApiResponse<{ id: string; vendorOrderId: string; status: string; testMode: boolean }>>(`${BASE}/orders/${orderId}/submit`, { shipMethod }),

@@ -17,11 +17,11 @@ const cartService = {
   addItem: (data: CartItemRequest) =>
     api.post<ApiResponse<CartResponse>>("/api/cart/items", data),
 
-  updateItem: (productId: string, data: CartItemUpdateRequest) =>
-    api.put<ApiResponse<CartResponse>>(`/api/cart/items/${productId}`, data),
+  updateItem: (productId: string, data: CartItemUpdateRequest, designId?: string | null) =>
+    api.put<ApiResponse<CartResponse>>(`/api/cart/items/${productId}`, data, { params: designId ? { designId } : undefined }),
 
-  removeItem: (productId: string) =>
-    api.delete<ApiResponse<null>>(`/api/cart/items/${productId}`),
+  removeItem: (productId: string, designId?: string | null) =>
+    api.delete<ApiResponse<null>>(`/api/cart/items/${productId}`, { params: designId ? { designId } : undefined }),
 
   clearCart: () =>
     api.delete<ApiResponse<null>>("/api/cart"),

@@ -264,8 +264,11 @@ export function Thumb({ src, alt = "" }: { src: string | null | undefined; alt?:
   );
 }
 
-export const variantText = (i: { variantName?: string | null; color?: string | null; size?: string | null }) =>
-  i.variantName || [i.color, i.size].filter(Boolean).join(" · ");
+export const variantText = (i: { variantName?: string | null; color?: string | null; size?: string | null; designId?: string | null }) => {
+  const base = i.variantName || [i.color, i.size].filter(Boolean).join(" · ");
+  // Print on demand: the shopper's own design (the thumbnail is their preview).
+  return i.designId ? [base, "Personalized"].filter(Boolean).join(" · ") : base;
+};
 
 /** Order numbers as shoppers type them: "ec4821907", "EC 4821907" → "EC-4821907". */
 export function normalizeOrderNumber(v: string): string {
