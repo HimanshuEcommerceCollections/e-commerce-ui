@@ -78,8 +78,24 @@ export interface GootenLink {
   statuses: ProductStatus[];
   markupPercent: number;
   printFileUrl: string | null;
+  /** Shoppers may upload their own artwork. */
+  customizable: boolean;
+  printSpec: GootenPrintSpec | null;
+  /** This product's Gooten SKUs (for the print-area source). */
+  vendorSkus: string[];
   importedBy: string | null;
   createdAt: string;
+}
+
+/** Print area for personalization: Gooten's pixel size plus where it sits on the mockup. */
+export interface GootenPrintSpec {
+  vendorSku: string;
+  spaceId: string | null;
+  width: number;
+  height: number;
+  dpi: number | null;
+  mockupUrl: string | null;
+  area: { x: number; y: number; w: number; h: number };
 }
 
 export type GootenShipMethod = "STANDARD" | "EXPEDITED" | "OVERNIGHT";
@@ -103,7 +119,7 @@ export interface GootenOrderRow {
   paymentStatus: string | null;
   recipient: string;
   shipTo: string;
-  items: Array<{ productName: string; sku: string; quantity: number }>;
+  items: Array<{ productName: string; sku: string; quantity: number; designId?: string | null; imageUrl?: string | null }>;
   submission: GootenAttempt | null;
   attempts: GootenAttempt[];
 }

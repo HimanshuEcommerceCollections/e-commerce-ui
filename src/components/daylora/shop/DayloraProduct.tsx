@@ -16,6 +16,9 @@ import { colorHex, compareSizes, stockState, usd } from "./catalog";
 import { catalogHref } from "./departments";
 import { toCard, type CardModel } from "./storefrontCards";
 import { PlpCard } from "./PlpCard";
+import { PersonalizeDesigner, type PersonalizeHandle } from "./PersonalizeDesigner";
+import personalizeService from "@/services/public/personalize.service";
+import type { PersonalizeSpec } from "@/types/api/personalize.types";
 import {
   ChokingWarning,
   NutritionPanel,
@@ -266,6 +269,25 @@ export function DayloraProduct({ requested, initial }: { requested: string; init
   useEffect(() => () => clearTimeout(toastTimer.current), []);
   const sizeOptRef = useRef<HTMLFieldSetElement>(null);
 
+  /* ---- Print on demand: the shopper's own design (PersonalizeDesigner) ---- */
+  const parentKey = root?.parent.id ?? null;
+  const [pzSpec, setPzSpec] = useState<PersonalizeSpec | null>(null);
+  const designerRef = useRef<PersonalizeHandle>(null);
+  const designerBox = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!parentKey) return;
+    let live = true;
+    personalizeService
+      .spec(parentKey)
+      .then((res) => live && setPzSpec(res.data.data ?? null))
+      .catch(() => live && setPzSpec(null)); // not personalizable: the page works as before
+    return () => {
+      live = false;
+    };
+  }, [parentKey]);
+  const personalizable = pzSpec?.enabled ? pzSpec : null;
+  const clearCartError = useCallback(() => setCartError(null), []);
+
   /* ---- Not loaded / failed ---- */
   if (loadError) {
     return (
@@ -379,17 +401,30 @@ export function DayloraProduct({ requested, initial }: { requested: string; init
       return;
     }
     if (!resolved || soldOut || adding) return;
+    const designer = designerRef.current;
+    if (personalizable?.requiresDesign && !designer?.hasDesign()) {
+      setCartError("Add your artwork or text to personalize this product.");
+      designerBox.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
     setAdding(true);
     setCartError(null);
     try {
-      await addToCartStore(resolved.id, qty);
+      // A personalized line: render and save the design first, then cart it with its id.
+      const design = personalizable && designer?.hasDesign() ? await designer.finalize() : null;
+      await addToCartStore(resolved.id, qty, design?.id ?? null);
       track("ADD_TO_CART", {
         productId: resolved.id,
         value: Math.round(resolved.price * qty * 100) / 100,
         currency: "USD",
-        properties: { sku: resolved.sku, quantity: qty },
+        properties: { sku: resolved.sku, quantity: qty, personalized: !!design },
       });
-      const bits = [colors.length > 1 ? resolved.color : null, needsSize ? resolved.size : null, options.length ? option : null].filter(Boolean);
+      const bits = [
+        colors.length > 1 ? resolved.color : null,
+        needsSize ? resolved.size : null,
+        options.length ? option : null,
+        design ? "personalized" : null,
+      ].filter(Boolean);
       setToast(`${parent.name}${bits.length ? `, ${bits.join(", ")}` : ""} × ${qty}`);
       clearTimeout(toastTimer.current);
       toastTimer.current = setTimeout(() => setToast(null), 3200);
@@ -745,6 +780,18 @@ export function DayloraProduct({ requested, initial }: { requested: string; init
               <span className="dot" aria-hidden="true" />
               <span>{stockText}</span>
             </p>
+
+            {personalizable && (
+              <div ref={designerBox}>
+                <PersonalizeDesigner
+                  ref={designerRef}
+                  spec={personalizable}
+                  fallbackImageUrl={images[0] ?? null}
+                  productName={parent.name}
+                  onChange={clearCartError}
+                />
+              </div>
+            )}
 
             <div className="cta-row">
               <div className="qty" role="group" aria-label="Quantity">

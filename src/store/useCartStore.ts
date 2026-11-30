@@ -5,7 +5,7 @@ import cartService from "@/services/cart.service";
 import { useAuthStore } from "@/store/useAuthStore";
 import { getApiErrorMessage } from "@/lib/apiError";
 import { getPromoCode, setPromoCode } from "@/lib/promo";
-import type { CartLineInput, CartResponse } from "@/types/api/cart.types";
+import { lineKey, type CartLineInput, type CartResponse } from "@/types/api/cart.types";
 
 /** localStorage key of the guest lines (also watched for changes from other tabs). */
 export const CART_STORAGE_KEY = "ec-cart-v1";
@@ -34,11 +34,12 @@ interface CartState {
   error: string | null;
 
   refresh: () => Promise<CartResponse | null>;
-  add: (productId: string, quantity?: number) => Promise<CartResponse | null>;
-  setQty: (productId: string, quantity: number) => Promise<CartResponse | null>;
-  remove: (productId: string) => Promise<CartResponse | null>;
+  /** designId: a personalized (print-on-demand) line, kept apart from the plain one. */
+  add: (productId: string, quantity?: number, designId?: string | null) => Promise<CartResponse | null>;
+  setQty: (productId: string, quantity: number, designId?: string | null) => Promise<CartResponse | null>;
+  remove: (productId: string, designId?: string | null) => Promise<CartResponse | null>;
   /** Puts a removed line back (Undo), at its old position for a guest cart. */
-  restore: (productId: string, quantity: number, index: number) => Promise<CartResponse | null>;
+  restore: (productId: string, quantity: number, index: number, designId?: string | null) => Promise<CartResponse | null>;
   /** Re-reads the guest lines another tab saved, then re-prices. */
   syncFromStorage: () => Promise<CartResponse | null>;
   /** Empties the cart (after a guest order is placed, or on request). */
@@ -110,50 +111,55 @@ export const useCartStore = create<CartState>()(
             return priceGuest(get().lines);
           }),
 
-        add: (productId, quantity = 1) =>
+        add: (productId, quantity = 1, designId = null) =>
           run(async () => {
             if (isCustomer()) {
-              return serverCart((await cartService.addItem({ productId, quantity })).data.data ?? null);
+              return serverCart((await cartService.addItem({ productId, quantity, designId: designId || undefined })).data.data ?? null);
             }
-            const lines = [...get().lines];
-            const line = lines.find((l) => l.productId === productId);
+            const key = lineKey({ productId, designId });
+            const lines = get().lines.map((l) => ({ ...l }));
+            const line = lines.find((l) => lineKey(l) === key);
             if (line) line.quantity = clampQty(line.quantity + quantity);
-            else lines.push({ productId, quantity: clampQty(quantity) });
+            else lines.push(designId ? { productId, quantity: clampQty(quantity), designId } : { productId, quantity: clampQty(quantity) });
             const cart = await priceGuest(lines);
             // Keep within what's in stock, as the server cart would.
             set({ lines: capToStock(lines, cart) });
             return cart;
           }),
 
-        setQty: (productId, quantity) =>
+        setQty: (productId, quantity, designId = null) =>
           run(async () => {
             if (isCustomer()) {
-              return serverCart((await cartService.updateItem(productId, { quantity: clampQty(quantity) })).data.data ?? null);
+              return serverCart((await cartService.updateItem(productId, { quantity: clampQty(quantity) }, designId)).data.data ?? null);
             }
-            const lines = get().lines.map((l) => (l.productId === productId ? { ...l, quantity: clampQty(quantity) } : l));
+            const key = lineKey({ productId, designId });
+            const lines = get().lines.map((l) => (lineKey(l) === key ? { ...l, quantity: clampQty(quantity) } : l));
             set({ lines });
             return priceGuest(lines);
           }),
 
-        remove: (productId) =>
+        remove: (productId, designId = null) =>
           run(async () => {
             if (isCustomer()) {
-              await cartService.removeItem(productId);
+              await cartService.removeItem(productId, designId);
               return serverCart();
             }
-            const lines = get().lines.filter((l) => l.productId !== productId);
+            const key = lineKey({ productId, designId });
+            const lines = get().lines.filter((l) => lineKey(l) !== key);
             set({ lines });
             return priceGuest(lines);
           }),
 
-        restore: (productId, quantity, index) =>
+        restore: (productId, quantity, index, designId = null) =>
           run(async () => {
             if (isCustomer()) {
               // The server cart keeps its own order; the cart page re-places the line.
-              return serverCart((await cartService.addItem({ productId, quantity })).data.data ?? null);
+              return serverCart((await cartService.addItem({ productId, quantity, designId: designId || undefined })).data.data ?? null);
             }
-            const lines = get().lines.filter((l) => l.productId !== productId);
-            lines.splice(Math.max(0, Math.min(index, lines.length)), 0, { productId, quantity: clampQty(quantity) });
+            const key = lineKey({ productId, designId });
+            const lines = get().lines.filter((l) => lineKey(l) !== key);
+            const line: CartLineInput = { productId, quantity: clampQty(quantity), ...(designId ? { designId } : {}) };
+            lines.splice(Math.max(0, Math.min(index, lines.length)), 0, line);
             const cart = await priceGuest(lines);
             set({ lines: capToStock(lines, cart) });
             return cart;

@@ -8,7 +8,7 @@ import { useStoreConfig } from "@/hooks/useStoreConfig";
 import cartService from "@/services/cart.service";
 import { getApiErrorMessage } from "@/lib/apiError";
 import { getPromoCode, setPromoCode } from "@/lib/promo";
-import type { CartItemResponse } from "@/types/api/cart.types";
+import { lineKey, type CartItemResponse } from "@/types/api/cart.types";
 import { DayloraIcon } from "../DayloraIcons";
 import { baseProductName, usd } from "./catalog";
 import { catalogHref, useDepartments } from "./departments";
@@ -38,7 +38,7 @@ interface Toast {
   title: string;
   body: string;
   /** A removed line that Undo puts back where it was. */
-  undo?: { productId: string; quantity: number; index: number };
+  undo?: { productId: string; designId: string | null; quantity: number; index: number };
 }
 
 /**
@@ -144,9 +144,13 @@ export function DayloraCart() {
   }, []);
 
   const removeLine = async (item: CartItemResponse, name: string, index: number) => {
-    const ok = await run(item.productId, () => remove(item.productId), "We couldn't remove that item.");
+    const ok = await run(lineKey(item), () => remove(item.productId, item.designId), "We couldn't remove that item.");
     if (!ok) return;
-    showToast({ title: "Removed", body: name, undo: { productId: item.productId, quantity: item.quantity, index } });
+    showToast({
+      title: "Removed",
+      body: name,
+      undo: { productId: item.productId, designId: item.designId ?? null, quantity: item.quantity, index },
+    });
     requestAnimationFrame(() => undoRef.current?.focus());
   };
 
@@ -155,15 +159,15 @@ export function DayloraCart() {
     if (!u) return;
     setToast(null);
     clearTimeout(toastTimer.current);
-    const ok = await run(u.productId, () => restore(u.productId, u.quantity, u.index), "We couldn't put that item back.");
-    if (ok) setPlaced((m) => new Map(m).set(u.productId, u.index));
+    const ok = await run(lineKey(u), () => restore(u.productId, u.quantity, u.index, u.designId), "We couldn't put that item back.");
+    if (ok) setPlaced((m) => new Map(m).set(lineKey(u), u.index));
   };
 
   const removeProblems = async () => {
     const bad = (cart?.items ?? []).filter((i) => lineProblem(i) === "unavailable" || lineProblem(i) === "out");
     for (const item of bad) {
       // One at a time: each call re-prices the cart.
-      const ok = await run(item.productId, () => remove(item.productId), "We couldn't remove those items.");
+      const ok = await run(lineKey(item), () => remove(item.productId, item.designId), "We couldn't remove those items.");
       if (!ok) break;
     }
   };
@@ -178,7 +182,7 @@ export function DayloraCart() {
     }
     setPromoBusy(true);
     try {
-      const lines = cart?.items.map((i) => ({ productId: i.productId, quantity: i.quantity })) ?? guestLines;
+      const lines = cart?.items.map((i) => ({ productId: i.productId, quantity: i.quantity, designId: i.designId ?? undefined })) ?? guestLines;
       const res = await cartService.validatePromo(code, lines, userEmail);
       const promo = res.data.data;
       setPromoCode(promo?.code ?? code);
@@ -216,11 +220,11 @@ export function DayloraCart() {
     const list = cart?.items ?? [];
     if (!placed.size) return list;
     // Server carts append a re-added line; show it where it was before Undo.
-    const out = list.filter((i) => !placed.has(i.productId));
+    const out = list.filter((i) => !placed.has(lineKey(i)));
     list
-      .filter((i) => placed.has(i.productId))
-      .sort((a, b) => placed.get(a.productId)! - placed.get(b.productId)!)
-      .forEach((i) => out.splice(Math.min(placed.get(i.productId)!, out.length), 0, i));
+      .filter((i) => placed.has(lineKey(i)))
+      .sort((a, b) => placed.get(lineKey(a))! - placed.get(lineKey(b))!)
+      .forEach((i) => out.splice(Math.min(placed.get(lineKey(i))!, out.length), 0, i));
     return out;
   }, [cart, placed]);
   const empty = cart !== null && items.length === 0;
@@ -423,7 +427,8 @@ export function DayloraCart() {
                   const name = baseProductName(item.productName, item.color, item.size);
                   const href = productHref(item);
                   const max = Math.max(1, Math.min(MAX_LINE_QTY, item.stockQuantity));
-                  const lineBusy = busy === item.productId;
+                  const key = lineKey(item);
+                  const lineBusy = busy === key;
                   const chips = [item.color, item.size && `Size ${item.size}`].filter(Boolean) as string[];
                   if (!chips.length && item.variantName) chips.push(item.variantName);
                   const total = item.unitPrice * item.quantity;
@@ -431,7 +436,7 @@ export function DayloraCart() {
                   const excluded = problem === "unavailable" || problem === "out";
                   return (
                     <li
-                      key={item.productId}
+                      key={key}
                       className={`line${lineBusy ? " is-busy" : ""}${excluded ? " is-problem" : ""}`}
                       aria-busy={lineBusy}
                     >
@@ -446,9 +451,10 @@ export function DayloraCart() {
                       <div className="l-info">
                         {item.brand && <span className="brand">{item.brand}</span>}
                         <Link href={href} className="l-name">{name}</Link>
-                        {chips.length > 0 && (
+                        {(chips.length > 0 || item.designId) && (
                           <span className="l-var">
                             {chips.map((v) => <span key={v} className="chipv">{v}</span>)}
+                            {item.designId && <span className="chipv">Personalized</span>}
                           </span>
                         )}
                         {problem === "unavailable" ? (
@@ -471,7 +477,7 @@ export function DayloraCart() {
                             <button
                               type="button"
                               disabled={lineBusy}
-                              onClick={() => run(item.productId, () => setQty(item.productId, item.stockQuantity), "We couldn't update that item.")}
+                              onClick={() => run(key, () => setQty(item.productId, item.stockQuantity, item.designId), "We couldn't update that item.")}
                             >
                               Change to {item.stockQuantity}
                             </button>
@@ -485,7 +491,7 @@ export function DayloraCart() {
                               type="button"
                               aria-label="Decrease quantity"
                               disabled={lineBusy || item.quantity <= 1}
-                              onClick={() => run(item.productId, () => setQty(item.productId, item.quantity - 1), "We couldn't update that item.")}
+                              onClick={() => run(key, () => setQty(item.productId, item.quantity - 1, item.designId), "We couldn't update that item.")}
                             >
                               −
                             </button>
@@ -494,7 +500,7 @@ export function DayloraCart() {
                               type="button"
                               aria-label="Increase quantity"
                               disabled={lineBusy || item.quantity >= max}
-                              onClick={() => run(item.productId, () => setQty(item.productId, item.quantity + 1), "We couldn't update that item.")}
+                              onClick={() => run(key, () => setQty(item.productId, item.quantity + 1, item.designId), "We couldn't update that item.")}
                             >
                               +
                             </button>
