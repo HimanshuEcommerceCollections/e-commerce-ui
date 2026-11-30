@@ -111,6 +111,8 @@ export interface SupplierRow {
   documentsRequired: number;
   insuranceExpiresAt: string | null;
   submittedAt: string;
+  /** The seller's products live on the storefront now (one per listing). */
+  liveProducts: number;
 }
 
 export interface SupplierCounts {
@@ -121,6 +123,8 @@ export interface SupplierCounts {
   closed: number;
   all: number;
   expiring: number;
+  /** Products live on the storefront across every seller account. */
+  liveProducts: number;
 }
 
 export interface SupplierList {

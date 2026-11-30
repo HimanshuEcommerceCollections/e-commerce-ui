@@ -80,6 +80,11 @@ export function SupplierDetail({ id }: { id: string }) {
               <span>{s.contactName}</span>
               <a className="link" href={`mailto:${s.email}`}>{s.email}</a>
               <span>Applied {shortDay(s.submittedAt)}</span>
+              {s.account.exists || s.liveProducts ? (
+                <span>
+                  <b>{s.liveProducts.toLocaleString()}</b> {s.liveProducts === 1 ? "product" : "products"} live on the storefront
+                </span>
+              ) : null}
             </div>
           </div>
         </div>
@@ -606,6 +611,7 @@ function Decision({ s, act, busy }: { s: Detail; act: Act; busy: boolean }) {
           <dt>Approved</dt><dd>{shortDay(s.approvedAt)}</dd>
           <dt>By</dt><dd>{s.approvedBy ?? "—"}</dd>
           <dt>Score</dt><dd>{total ?? "—"}</dd>
+          <dt>Live products</dt><dd>{s.liveProducts.toLocaleString()}</dd>
           {s.reinstatedAt ? (<><dt>Reinstated</dt><dd>{shortDay(s.reinstatedAt)}</dd></>) : null}
         </dl>
         <button className="btn btn-danger sup-wide" onClick={() => setSuspending(true)}>Suspend supplier</button>

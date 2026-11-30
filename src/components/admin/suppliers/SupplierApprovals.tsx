@@ -77,7 +77,7 @@ export function SupplierApprovals() {
         </div>
       </div>
 
-      <section className="stats" aria-label="Summary">
+      <section className="stats five" aria-label="Summary">
         <button className="stat" onClick={() => setTab("todo")}>
           <span><i style={{ background: "var(--navy)" }} />Your action needed</span>
           <b>{c?.todo ?? "—"}</b>
@@ -98,6 +98,11 @@ export function SupplierApprovals() {
           <b>{c?.expiring ?? "—"}</b>
           <small>within 30 days</small>
         </button>
+        <div className="stat">
+          <span><i style={{ background: "var(--leaf)" }} />Live products from sellers</span>
+          <b>{c ? c.liveProducts.toLocaleString() : "—"}</b>
+          <small>listed on the storefront now</small>
+        </div>
       </section>
 
       {data?.expiring.map((e) => (
@@ -139,16 +144,17 @@ export function SupplierApprovals() {
                 <th>Ships from</th>
                 <th>Score</th>
                 <th>Documents</th>
+                <th className="num">Live products</th>
                 <th>Applied</th>
               </tr>
             </thead>
             <tbody>
               {!data && !error ? (
-                <tr className="loading-row"><td colSpan={7}>Loading suppliers…</td></tr>
+                <tr className="loading-row"><td colSpan={8}>Loading suppliers…</td></tr>
               ) : error ? (
-                <tr className="empty-row"><td colSpan={7}><span className="err-text">{error}</span></td></tr>
+                <tr className="empty-row"><td colSpan={8}><span className="err-text">{error}</span></td></tr>
               ) : data!.items.length === 0 ? (
-                <tr className="empty-row"><td colSpan={7}>{q ? `Nothing matches “${q}”.` : "Nothing here right now."}</td></tr>
+                <tr className="empty-row"><td colSpan={8}>{q ? `Nothing matches “${q}”.` : "Nothing here right now."}</td></tr>
               ) : (
                 data!.items.map((s) => {
                   const [pc, pl] = stagePill(s);
@@ -182,6 +188,7 @@ export function SupplierApprovals() {
                           </>
                         )}
                       </td>
+                      <td className="num">{s.liveProducts ? <b>{s.liveProducts.toLocaleString()}</b> : <span className="sub">0</span>}</td>
                       <td>{shortDay(s.submittedAt)}</td>
                     </tr>
                   );
