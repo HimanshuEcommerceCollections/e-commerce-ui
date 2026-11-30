@@ -171,6 +171,8 @@ const adminService = {
     api.get<Blob>("/api/admin/customers/export", { params, responseType: "blob", timeout: 120_000 }),
 
   getCustomer: (id: string) => api.get<ApiResponse<AdminCustomerDetail>>(`/api/admin/customers/${id}`),
+  /** Closes a customer account (anonymised; orders kept). 409 while an order or return is open. */
+  deleteCustomer: (id: string) => api.delete<ApiResponse<{ id: string; email: string }>>(`/api/admin/customers/${id}`),
 
   setRole: (id: string, role: UserRole) =>
     api.patch<ApiResponse<{ id: string; email: string; fullName: string; role: UserRole }>>(
