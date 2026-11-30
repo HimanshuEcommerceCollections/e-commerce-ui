@@ -92,6 +92,7 @@ function Integrations() {
               <tr>
                 <th>Integration</th>
                 <th>Type</th>
+                <th className="num">Products</th>
                 <th>Secrets</th>
                 <th>Status</th>
                 <th>Updated</th>
@@ -99,11 +100,11 @@ function Integrations() {
             </thead>
             <tbody>
               {rows === null ? (
-                <tr className="loading-row"><td colSpan={5}>Loading integrations…</td></tr>
+                <tr className="loading-row"><td colSpan={6}>Loading integrations…</td></tr>
               ) : error ? (
-                <tr className="empty-row"><td colSpan={5}><span className="err-text">{error}</span></td></tr>
+                <tr className="empty-row"><td colSpan={6}><span className="err-text">{error}</span></td></tr>
               ) : rows.length === 0 ? (
-                <tr className="empty-row"><td colSpan={5}>No integrations yet. Use Add integration to connect a vendor such as Gooten.</td></tr>
+                <tr className="empty-row"><td colSpan={6}>No integrations yet. Use Add integration to connect a vendor such as Gooten.</td></tr>
               ) : (
                 rows.map((r) => (
                   <tr key={r.id} className="click" tabIndex={0} onClick={() => setEditing(r)} onKeyDown={(e) => e.key === "Enter" && setEditing(r)}>
@@ -112,6 +113,16 @@ function Integrations() {
                       <div className="sub trunc">{r.baseUrl ?? "No base URL"}</div>
                     </td>
                     <td>{r.providerLabel}</td>
+                    <td className="num">
+                      {r.products ? (
+                        <>
+                          <b>{r.products.inCatalog.toLocaleString()}</b> in catalog
+                          <div className="sub">{r.products.live.toLocaleString()} live on the storefront</div>
+                        </>
+                      ) : (
+                        <span className="sub">—</span>
+                      )}
+                    </td>
                     <td className="sub">
                       {!r.secretsReadable ? (
                         <span className="err-text">Can&apos;t be read: enter them again</span>
