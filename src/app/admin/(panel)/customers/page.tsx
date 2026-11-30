@@ -319,6 +319,30 @@ function CustomerDrawer({ id, onClose, onChanged }: { id: string | null; onClose
 
   const self = !!c && c.id === user?.userId;
 
+  // Closes the account like a self-delete: name, email and phone are wiped, addresses,
+  // saved items and reviews removed, sign-in blocked. Orders stay for the records.
+  const deleteCustomer = async () => {
+    if (!c) return;
+    const ok = window.confirm(
+      `Delete ${c.fullName}'s account (${c.email})?\n\n` +
+        "Their name, email, phone, addresses, saved items and reviews are removed, store credit is forfeited and they can no longer sign in. " +
+        "Their orders stay for your records. This can't be undone.",
+    );
+    if (!ok) return;
+    setBusy(true);
+    try {
+      await adminService.deleteCustomer(c.id);
+      toast(`${c.fullName}'s account was deleted`);
+      onChanged();
+      onClose();
+    } catch (err) {
+      // e.g. an order or return still in progress (409).
+      toast(getApiErrorMessage(err, "Couldn't delete the customer"), true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <Drawer
       open={!!id}
@@ -327,6 +351,11 @@ function CustomerDrawer({ id, onClose, onChanged }: { id: string | null; onClose
       sub={c ? <span className="badges">{c.email} <RolePill role={c.role} /></span> : null}
       foot={
         <>
+          {c?.role === "ROLE_CUSTOMER" && !self ? (
+            <button className="btn btn-danger" onClick={deleteCustomer} disabled={busy} style={{ marginRight: "auto" }}>
+              Delete customer
+            </button>
+          ) : null}
           {c?.role === "ROLE_CUSTOMER" ? (
             <Link className="btn btn-secondary" href={`/admin/crm/customers?q=${encodeURIComponent(c.email)}`}>
               Open in CRM
