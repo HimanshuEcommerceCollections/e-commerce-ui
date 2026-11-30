@@ -490,7 +490,7 @@ function FaqPage({ p }: { p: Policy | null }) {
   );
 }
 
-const CONTACT_TOPICS = [
+export const CONTACT_TOPICS = [
   "Where is my order?",
   "Returns and refunds",
   "Damaged or wrong item",
@@ -590,9 +590,14 @@ function ContactPage() {
               <span>
                 <b>Message sent.{sent.ticket && <> Your ticket number is {sent.ticket}.</>}</b>
                 <br />
-                We&apos;ll reply to {sent.email} within 1 business day.
+                We&apos;ll reply to {sent.email} within 1 business day.{user ? " You can follow the conversation in your account." : ""}
               </span>
             </div>
+            {user ? (
+              <Link href="/account#tickets" className="btn btn-primary">
+                View my tickets
+              </Link>
+            ) : null}
             <Link href="/" className="btn btn-secondary">
               Continue shopping
             </Link>

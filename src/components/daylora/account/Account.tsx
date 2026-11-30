@@ -24,6 +24,8 @@ import { OrderDetailView, OrdersView } from "./AccountOrders";
 import { InvoiceView } from "./AccountInvoice";
 import { OverviewView } from "./AccountOverview";
 import { BuyAgainView, ReturnsView, ReviewsView, SavedView } from "./AccountShopping";
+import { TicketsView } from "./AccountTickets";
+import ticketsService from "@/services/account/tickets.service";
 import ProfileView from "./views/ProfileView";
 import AddressesView from "./views/AddressesView";
 import PaymentsView from "./views/PaymentsView";
@@ -55,6 +57,7 @@ const VIEWS: Record<AccountView, () => ReactNode> = {
   security: () => <SecurityView />,
   notifications: () => <NotificationsView />,
   privacy: () => <PrivacyView />,
+  tickets: () => <TicketsView />,
 };
 
 /**
@@ -71,6 +74,8 @@ export function Account({ orderRef, invoice = false }: { orderRef?: string; invo
   const [orderLabel, setOrderLabel] = useState<string | null>(null);
   const [summary, setSummary] = useState<AccountSummary | null>(null);
   const [summaryTick, setSummaryTick] = useState(0);
+  const [waiting, setWaiting] = useState(0);
+  const [ticketTick, setTicketTick] = useState(0);
   const { toast, show } = useToast();
   const saved = useSavedItems();
 
@@ -102,6 +107,19 @@ export function Account({ orderRef, invoice = false }: { orderRef?: string; invo
       live = false;
     };
   }, [mounted, user, summaryTick]);
+
+  // Help tickets waiting on your answer: a badge on Help & tickets.
+  useEffect(() => {
+    if (!mounted || !user) return;
+    let live = true;
+    ticketsService
+      .waiting()
+      .then((r) => live && setWaiting(r.data.data?.waiting ?? 0))
+      .catch(() => undefined);
+    return () => {
+      live = false;
+    };
+  }, [mounted, user, ticketTick]);
 
   useEffect(() => {
     if (!mounted) return;
@@ -142,7 +160,8 @@ export function Account({ orderRef, invoice = false }: { orderRef?: string; invo
   }, [clearAuth, router]);
 
   const refreshSummary = useCallback(() => setSummaryTick((n) => n + 1), []);
-  const shell = useMemo<AccountShell>(() => ({ summary, refreshSummary, go, signOut }), [summary, refreshSummary, go, signOut]);
+  const refreshTickets = useCallback(() => setTicketTick((n) => n + 1), []);
+  const shell = useMemo<AccountShell>(() => ({ summary, refreshSummary, refreshTickets, go, signOut }), [summary, refreshSummary, refreshTickets, go, signOut]);
   const onLoaded = useCallback((n: string) => setOrderLabel(n), []);
 
   if (!mounted) {
@@ -160,6 +179,7 @@ export function Account({ orderRef, invoice = false }: { orderRef?: string; invo
     orders: summary?.orders.open ?? 0,
     returns: summary?.openReturns ?? 0,
     saved: saved.ready ? saved.ids.size : (summary?.savedItems ?? 0),
+    tickets: waiting,
   };
 
   const home = { label: "Home", href: "/" };
