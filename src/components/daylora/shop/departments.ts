@@ -55,7 +55,7 @@ const fallback = (name: string, slug: string, sections: [string, string][]): Dep
 
 /** The frozen taxonomy, in menu order. */
 export const FALLBACK_DEPARTMENTS: Department[] = [
-  fallback("Clothing", "clothing", [["Women", "clothing-women"], ["Men", "clothing-men"]]),
+  fallback("Clothing", "clothing", [["Women", "clothing-women"], ["Men", "clothing-men"], ["Unisex", "clothing-unisex"]]),
   fallback("Electronics", "electronics", [["Audio & smart tech", "electronics-audio-smart-tech"], ["Computer & phone", "electronics-computer-phone"]]),
   fallback("Home & Kitchen", "home-kitchen", [["Kitchen", "home-kitchen-kitchen"], ["Home", "home-kitchen-home"]]),
   fallback("Grocery", "grocery", [["Pantry", "grocery-pantry"], ["Drinks & treats", "grocery-drinks-treats"]]),
