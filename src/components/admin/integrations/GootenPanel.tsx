@@ -7,7 +7,9 @@ import { getApiErrorMessage } from "@/lib/apiError";
 import type { CategoryTreeNode } from "@/types/api/category.types";
 import type { ProductStatus } from "@/types/api/common.types";
 import type {
+  GootenCatalog,
   GootenCatalogRow,
+  GootenCatalogShow,
   GootenLink,
   GootenOrderRow,
   GootenPrintSpec,
@@ -94,7 +96,8 @@ export default function GootenPanel({ name }: { name: string }) {
         </div>
         <div className="stat">
           <span>In our catalog</span>
-          <b>{status?.importedProducts ?? "—"}</b>
+          <b>{status?.importedProducts.toLocaleString() ?? "—"}</b>
+          {status ? <small>{status.liveProducts.toLocaleString()} live on the storefront</small> : null}
         </div>
         <div className="stat">
           <span>Orders sent</span>
@@ -193,6 +196,8 @@ function CatalogTab({ onImported }: { onImported: () => void }) {
   const [search, setSearch] = useState("");
   const q = useDebounced(search);
   const [category, setCategory] = useState("");
+  const [show, setShow] = useState<GootenCatalogShow>("all");
+  const [counts, setCounts] = useState<GootenCatalog["counts"] | null>(null);
   const [rows, setRows] = useState<GootenCatalogRow[] | null>(null);
   const [categories, setCategories] = useState<string[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -204,10 +209,11 @@ function CatalogTab({ onImported }: { onImported: () => void }) {
     setRows(null);
     setError(null);
     gootenService
-      .catalog({ search: q || undefined, category: category || undefined })
+      .catalog({ search: q || undefined, category: category || undefined, show })
       .then((r) => {
         if (!live) return;
         setRows(r.data.data!.products);
+        setCounts(r.data.data!.counts);
         setCategories(r.data.data!.categories);
       })
       .catch((err) => {
@@ -218,7 +224,13 @@ function CatalogTab({ onImported }: { onImported: () => void }) {
     return () => {
       live = false;
     };
-  }, [q, category, reload]);
+  }, [q, category, show, reload]);
+
+  const SHOWS: Array<[GootenCatalogShow, string, number | undefined]> = [
+    ["all", "All", counts?.all],
+    ["imported", "In our catalog", counts?.inCatalog],
+    ["not-imported", "Not imported", counts?.notImported],
+  ];
 
   return (
     <>
@@ -234,6 +246,14 @@ function CatalogTab({ onImported }: { onImported: () => void }) {
             <option key={c} value={c}>{c}</option>
           ))}
         </select>
+        <div className="seg" role="group" aria-label="Show">
+          {SHOWS.map(([k, label, n]) => (
+            <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)}>
+              {label}
+              {n !== undefined ? ` (${n.toLocaleString()})` : ""}
+            </button>
+          ))}
+        </div>
       </div>
       <div className="twrap">
         <table>
@@ -252,7 +272,7 @@ function CatalogTab({ onImported }: { onImported: () => void }) {
             ) : error ? (
               <tr className="empty-row"><td colSpan={5}><span className="err-text">{error}</span></td></tr>
             ) : rows.length === 0 ? (
-              <tr className="empty-row"><td colSpan={5}>No Gooten products match.</td></tr>
+              <tr className="empty-row"><td colSpan={5}>{show === "imported" ? "None of these Gooten products are in our catalog yet." : show === "not-imported" ? "Every matching Gooten product is already in our catalog." : "No Gooten products match."}</td></tr>
             ) : (
               rows.map((p) => (
                 <tr key={p.id} className="click" tabIndex={0} onClick={() => setOpen(p.id)} onKeyDown={(e) => e.key === "Enter" && setOpen(p.id)}>
@@ -267,7 +287,15 @@ function CatalogTab({ onImported }: { onImported: () => void }) {
                   </td>
                   <td className="sub">{p.categories.join(", ") || "—"}</td>
                   <td className="num">{p.retailPrice !== null ? money(p.retailPrice, p.currency) : "—"}</td>
-                  <td>{p.importedParentId ? <span className="pill p-ok">In catalog</span> : <span className="pill p-grey">Not imported</span>}</td>
+                  <td>
+                    {!p.importedParentId ? (
+                      <span className="pill p-grey">Not imported</span>
+                    ) : p.live ? (
+                      <span className="pill p-ok" title="In our catalog and on sale in the store">✓ In catalog · live</span>
+                    ) : (
+                      <span className="pill p-warn" title="In our catalog, but no SKU is active, so shoppers can't see it">In catalog · not live</span>
+                    )}
+                  </td>
                   <td>
                     <button className="btn btn-sm btn-secondary" onClick={(e) => { e.stopPropagation(); setOpen(p.id); }}>
                       {p.importedParentId ? "View" : "Import"}
@@ -280,7 +308,10 @@ function CatalogTab({ onImported }: { onImported: () => void }) {
         </table>
       </div>
       <div className="tfoot">
-        <span>{rows ? `${rows.length} Gooten product${rows.length === 1 ? "" : "s"}` : ""}</span>
+        <span>
+          {rows ? `${rows.length.toLocaleString()} Gooten product${rows.length === 1 ? "" : "s"}` : ""}
+          {rows && counts && show === "all" ? ` · ${counts.inCatalog.toLocaleString()} in our catalog` : ""}
+        </span>
       </div>
       <ImportDrawer
         productId={open}

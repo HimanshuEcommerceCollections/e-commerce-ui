@@ -2,6 +2,7 @@ import api from "@/lib/Axios";
 import type { ApiResponse } from "@/types/api/common.types";
 import type {
   GootenCatalog,
+  GootenCatalogShow,
   GootenImportRequest,
   GootenLink,
   GootenOrderRow,
@@ -16,7 +17,7 @@ const BASE = "/api/admin/vendors/gooten";
 /** Admin › Vendors › Gooten (print-on-demand). */
 const gootenService = {
   status: () => api.get<ApiResponse<GootenStatus>>(`${BASE}/status`),
-  catalog: (params: { search?: string; category?: string } = {}) =>
+  catalog: (params: { search?: string; category?: string; show?: GootenCatalogShow } = {}) =>
     api.get<ApiResponse<GootenCatalog>>(`${BASE}/catalog`, { params }),
   product: (id: number) => api.get<ApiResponse<GootenProductDetail>>(`${BASE}/catalog/${id}`),
   importProduct: (id: number, body: GootenImportRequest) =>

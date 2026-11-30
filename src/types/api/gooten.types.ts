@@ -9,7 +9,10 @@ export interface GootenStatus {
   testMode: boolean;
   currency: string;
   connection: { ok: boolean; products?: number; error?: string };
+  /** Gooten products in our catalog (not deleted). */
   importedProducts: number;
+  /** Of those, live on the storefront now. */
+  liveProducts: number;
   ordersSent: number;
 }
 
@@ -22,12 +25,18 @@ export interface GootenCatalogRow {
   imageUrl: string | null;
   categories: string[];
   importedParentId: string | null;
+  /** In our catalog and live on the storefront now. */
+  live: boolean;
 }
+
+export type GootenCatalogShow = "all" | "imported" | "not-imported";
 
 export interface GootenCatalog {
   products: GootenCatalogRow[];
   categories: string[];
   total: number;
+  /** Over the search and category, before `show`. */
+  counts: { all: number; inCatalog: number; notImported: number };
 }
 
 export interface GootenVariant {

@@ -47,6 +47,8 @@ export interface Integration {
   updatedAt: string;
   createdBy: string | null;
   updatedBy: string | null;
+  /** On the list: this vendor's products in our catalog and live now; null when the provider has no catalog adapter. */
+  products?: { inCatalog: number; live: number } | null;
 }
 
 export interface IntegrationNavItem {
