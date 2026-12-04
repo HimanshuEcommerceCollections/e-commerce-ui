@@ -5,7 +5,10 @@ import { DayloraProduct } from "@/components/daylora/shop/DayloraProduct";
 import type { ApiResponse } from "@/types/api/common.types";
 import type { ProductDetailResponse } from "@/types/api/product.types";
 
-type Props = { params: { slugOrId: string } };
+type Props = {
+  params: { slugOrId: string };
+  searchParams: { color?: string | string[]; size?: string | string[] };
+};
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -52,8 +55,17 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   };
 }
 
-export default async function ProductPage({ params }: Props) {
+export default async function ProductPage({ params, searchParams }: Props) {
   const p = await loadProduct(params.slugOrId);
   if (p === "missing") notFound();
-  return <DayloraProduct requested={params.slugOrId} initial={p} />;
+  const { color, size } = searchParams;
+  return (
+    <DayloraProduct
+      key={params.slugOrId}
+      requested={params.slugOrId}
+      initial={p}
+      requestedColor={Array.isArray(color) ? color[0] : color}
+      requestedSize={Array.isArray(size) ? size[0] : size}
+    />
+  );
 }
