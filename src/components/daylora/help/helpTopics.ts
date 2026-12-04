@@ -3,10 +3,11 @@ export const HELP_TOPICS = [
   ["home", "Help home"],
   ["shipping", "Shipping"],
   ["returns", "Returns & refunds"],
+  ["cancellation", "Cancellations"],
   ["faq", "FAQs"],
   ["contact", "Contact us"],
   ["privacy", "Privacy policy"],
-  ["terms", "Terms of use"],
+  ["terms", "Terms & conditions"],
 ] as const;
 
 export type HelpTopic = (typeof HELP_TOPICS)[number][0];

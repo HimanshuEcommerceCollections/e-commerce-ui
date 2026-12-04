@@ -11,6 +11,7 @@ const HELP = [
   { t: "Track an order", href: "/track" },
   { t: "Shipping", href: "/help?t=shipping" },
   { t: "Returns & refunds", href: "/help?t=returns" },
+  { t: "Cancellations", href: "/help?t=cancellation" },
   { t: "Contact us", href: "/help?t=contact" },
   { t: "FAQs", href: "/help?t=faq" },
 ];
@@ -83,7 +84,7 @@ export function DayloraFooter() {
             </p>
             <div className="legal" style={{ marginTop: 8 }}>
               <Link href="/help?t=privacy">Privacy policy</Link>
-              <Link href="/help?t=terms">Terms of use</Link>
+              <Link href="/help?t=terms">Terms &amp; conditions</Link>
               <Link href="/accessibility">Accessibility</Link>
               <Link href="/help?t=privacy#dns">Do not sell or share my personal information</Link>
             </div>

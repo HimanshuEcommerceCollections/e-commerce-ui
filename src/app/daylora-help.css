@@ -1,5 +1,5 @@
 /* =====================================================================
-   HELP CENTER (design 10) — /help?t=home|shipping|returns|faq|contact|privacy|terms
+   HELP CENTER (design 10) — /help?t=home|shipping|returns|cancellation|faq|contact|privacy|terms
    Everything is scoped under .help so it can't collide with other pages.
    ===================================================================== */
 .help{background:#fff;padding:var(--s-5) 0 var(--section)}
@@ -120,3 +120,36 @@
 .help .cform .btn{align-self:flex-start}
 .help .cform .btn:disabled{opacity:.7;cursor:progress}
 .help .field input,.help .field select,.help .field textarea{scroll-margin-top:160px}
+
+/* policy articles (shipping, returns, cancellation, privacy, terms) */
+.help .phead{display:flex;flex-direction:column;gap:var(--s-3)}
+.help .help-main .pmeta{display:flex;flex-wrap:wrap;gap:var(--s-1) var(--s-4);font-size:13px;line-height:18px;color:var(--muted)}
+.help .pmeta span+span::before{content:"·";margin-right:var(--s-4)}
+.help .callout{display:flex;gap:var(--s-3);padding:var(--s-4) var(--s-5);border-radius:var(--r-md);background:var(--mint-50);border-left:4px solid var(--leaf)}
+.help .callout .icon{width:22px;height:22px;color:var(--leaf);flex:none;margin-top:2px}
+.help .help-main .callout p{font-size:16px;line-height:24px;font-weight:600;color:var(--ink)}
+.help .help-main .callout a{color:var(--leaf-700)}
+.help .toc{padding:var(--s-4) var(--s-5);border:1px solid var(--line);border-radius:var(--r-md);background:#F7F9FB}
+.help .help-main .toc h2{font-size:12px;line-height:16px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--muted);margin-bottom:var(--s-2)}
+.help .help-main .toc ol{list-style:none;padding:0;display:grid;gap:2px var(--s-5)}
+@media (min-width:768px){ .help .help-main .toc ol{grid-template-columns:1fr 1fr} }
+.help .help-main .toc li{font-size:14px;line-height:20px}
+.help .help-main .toc a{display:inline-block;padding:4px 0;color:var(--navy);text-decoration:none}
+.help .help-main .toc a:hover{color:var(--leaf-700);text-decoration:underline;text-underline-offset:2px}
+.help .psec{display:flex;flex-direction:column;gap:var(--s-3);scroll-margin-top:144px;padding-top:var(--s-5);border-top:1px solid var(--line)}
+.help .psec [id]{scroll-margin-top:144px}
+.help .help-main h3{font-size:17px;line-height:24px;font-weight:700;color:var(--navy);margin-top:var(--s-2)}
+.help .help-main p b,.help .help-main li b,.help .note b{color:var(--ink)}
+.help .help-main .short{list-style:none;padding:var(--s-4) var(--s-5);display:flex;flex-direction:column;gap:var(--s-3);background:var(--surface);border-radius:var(--r-md)}
+.help .short li{display:flex;gap:var(--s-3)}
+.help .short .icon{width:20px;height:20px;color:var(--leaf);flex:none;margin-top:3px}
+.help .help-main .steps-n.four{grid-template-columns:1fr}
+@media (min-width:768px){ .help .help-main .steps-n.four{grid-template-columns:repeat(2,1fr)} }
+@media (min-width:1200px){ .help .help-main .steps-n.four{grid-template-columns:repeat(4,1fr)} }
+.help .tbl td{vertical-align:top;line-height:22px;color:#3F4A58}
+.help .tbl td b{color:var(--ink);font-weight:600}
+.help .tbl a,.help .note a{color:var(--leaf-700);text-decoration:underline;text-underline-offset:2px}
+.help .tbl.facts{min-width:0}
+.help .tbl.facts tbody th{width:38%;background:#F7F9FB;font-size:14px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--ink);vertical-align:top}
+.help .tbl.facts tr:last-child th{border-bottom:0}
+.help .note{color:#3F4A58}

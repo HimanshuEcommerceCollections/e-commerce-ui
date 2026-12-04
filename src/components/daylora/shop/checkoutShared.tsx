@@ -102,7 +102,7 @@ export function CheckoutFooter() {
           <Link href="/help?t=returns">Returns &amp; refunds</Link>
           <Link href="/help?t=contact">Contact us</Link>
           <Link href="/help?t=privacy">Privacy policy</Link>
-          <Link href="/help?t=terms">Terms of use</Link>
+          <Link href="/help?t=terms">Terms &amp; conditions</Link>
         </nav>
         <p>© {new Date().getFullYear()} Ecommerce Collections</p>
       </div>

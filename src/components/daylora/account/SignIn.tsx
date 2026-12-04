@@ -616,7 +616,7 @@ function CreateAccountForm({ onDone }: { onDone: (a: AuthResponse) => Promise<vo
         {busy ? "Creating account…" : "Create account"}
       </button>
       <p className="terms">
-        By creating an account, you agree to our <Link href="/help?t=terms">Terms of use</Link> and{" "}
+        By creating an account, you agree to our <Link href="/help?t=terms">Terms &amp; conditions</Link> and{" "}
         <Link href="/help?t=privacy">Privacy policy</Link>.
       </p>
     </form>
