@@ -42,6 +42,49 @@ import {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const uniq = (vals: (string | null | undefined)[]) => Array.from(new Set(vals.filter((v): v is string => !!v)));
 
+const PACK_OPTION = /^(\d+)\s+(?:pack|cards?)$/i;
+const packLabel = (count: number) => count === 1 ? "1 item" : `Pack of ${count}`;
+
+function variantOptions(variants: ProductVariantResponse[], fullName: boolean) {
+  const parts = variants.map((variant) => {
+    const dimensions = [variant.color, variant.size].map((value) => value?.trim().toLowerCase());
+    const name = variant.variantName?.split(/\s+\/\s+/).map((part) => part.trim()).filter(Boolean) ?? [];
+    const extras = fullName ? name : name.filter((part) => !dimensions.includes(part.toLowerCase()));
+    if (extras.length) return extras;
+    return uniq([...(fullName ? [variant.color, variant.size] : []), variant.material, variant.pattern, variant.style]);
+  });
+  // Keep the details that distinguish the options, regardless of supplier field order.
+  const common = new Set(parts[0]?.map((part) => part.toLowerCase()));
+  for (const fields of parts.slice(1)) {
+    const terms = new Set(fields.map((part) => part.toLowerCase()));
+    common.forEach((term) => {
+      if (!terms.has(term)) common.delete(term);
+    });
+  }
+
+  const longList = variants.length > 8;
+  const packCounts = parts.map((fields) => Number(fields.find((part) => PACK_OPTION.test(part))?.match(PACK_OPTION)?.[1]));
+  const packSizes = Array.from(new Set(packCounts)).sort((a, b) => a - b);
+  const groupByPack = longList && packSizes.length > 1 && packSizes.every((count) => count > 0);
+  const labels = parts.map((fields, index) => {
+    const distinct = fields.filter((part) => !common.has(part.toLowerCase()) && !(groupByPack && PACK_OPTION.test(part)));
+    if (groupByPack) distinct.sort((a, b) => a.localeCompare(b));
+    return distinct.join(" / ") || fields.join(" / ") || variants[index].sku;
+  });
+
+  const labelCounts = new Map<string, number>();
+  const keys = labels.map((label, index) => `${groupByPack ? packCounts[index] : ""}:${label.toLowerCase().split(" / ").sort().join(" / ")}`);
+  for (const key of keys) labelCounts.set(key, (labelCounts.get(key) ?? 0) + 1);
+  const choices = variants.map((variant, index) => ({
+    variant,
+    label: labelCounts.get(keys[index]) === 1 ? labels[index] : `${labels[index]} (${variant.sku})`,
+    pack: groupByPack ? packCounts[index] : null,
+  }));
+  return { choices, longList, packs: groupByPack ? packSizes : [] };
+}
+
+type Selection = { color: string | null; size: string | null; optionId: string | null; pack: number | null };
+
 function addBusinessDays(from: Date, n: number) {
   const d = new Date(from);
   while (n > 0) {
@@ -79,7 +122,12 @@ function specRows(text: string | null): [string, string][] {
     .map((p) => [p[0].trim(), p.slice(1).join(": ").trim()]);
 }
 
-export function DayloraProduct({ requested, initial }: { requested: string; initial: ProductDetailResponse | null }) {
+export function DayloraProduct({ requested, initial, requestedColor, requestedSize }: {
+  requested: string;
+  initial: ProductDetailResponse | null;
+  requestedColor?: string;
+  requestedSize?: string;
+}) {
   const config = useStoreConfig();
   const addToCartStore = useCartStore((s) => s.add);
 
@@ -107,47 +155,60 @@ export function DayloraProduct({ requested, initial }: { requested: string; init
   const variants: ProductVariantResponse[] = useMemo(() => root?.variants ?? [], [root]);
   const colors = useMemo(() => uniq(variants.map((v) => v.color)), [variants]);
   const sizes = useMemo(() => uniq(variants.map((v) => v.size)).sort(compareSizes), [variants]);
-  // Variants that differ by neither colour nor size (e.g. pack sizes) get an "Option" picker.
-  const options = useMemo(
-    () => (colors.length <= 1 && sizes.length <= 1 && variants.length > 1 ? uniq(variants.map((v) => v.variantName ?? v.sku)) : []),
-    [colors, sizes, variants],
-  );
-  const needsSize = sizes.length > 1;
+  // Pack sizes and catalogs with missing dimensions use a list of complete variants.
+  const mixedDimensions = variants.some((v) => (colors.length > 0 && !v.color) || (sizes.length > 0 && !v.size));
+  const fullOptions = variants.length > 1 && (mixedDimensions || (colors.length <= 1 && sizes.length <= 1));
+  const needsSize = !fullOptions && sizes.length > 1;
+  const showColors = !fullOptions && colors.length > 1;
 
-  const [color, setColor] = useState<string | null>(null);
-  const [size, setSize] = useState<string | null>(null);
-  const [option, setOption] = useState<string | null>(null);
+  const [selectionOverride, setSelection] = useState<Selection | null>(null);
   const [qty, setQty] = useState(1);
-  const [sizeError, setSizeError] = useState(false);
+  const [selectionError, setSelectionError] = useState<"size" | "option" | null>(null);
 
-  // Start on the SKU the URL names: its colour always, its size only when the link carries
-  // ?size= (a shopper's own choice; listing links leave the size open).
-  const inited = useRef(false);
+  // Listing links start with size open. Saved selections include ?size= and render the exact SKU immediately.
+  const linkedVariant = variants.find((variant) => variant.id === root?.id);
+  const linkedColor = colors.find((color) => color.toLowerCase() === requestedColor?.toLowerCase());
+  const initialColor = linkedColor ?? linkedVariant?.color ?? colors[0] ?? null;
+  const savedSize = needsSize && requestedSize && linkedVariant?.size === requestedSize && linkedVariant.color === initialColor
+    ? requestedSize : null;
+  const selection = selectionOverride ?? {
+    color: initialColor,
+    size: savedSize,
+    optionId: !needsSize || savedSize ? linkedVariant?.id ?? null : null,
+    pack: null,
+  };
+  const { color, size, optionId } = selection;
+
   useEffect(() => {
-    if (!root || inited.current) return;
-    inited.current = true;
-    const me = root.variants.find((v) => v.id === root.id);
-    // ?color= from a colour-filtered listing card opens on that colour.
-    const urlColor = new URLSearchParams(window.location.search).get("color");
-    const pickedColor = urlColor ? colors.find((c) => c.toLowerCase() === urlColor.toLowerCase()) : undefined;
-    setColor(pickedColor ?? me?.color ?? root.color ?? colors[0] ?? null);
-    setOption(me ? me.variantName ?? me.sku : null);
-    const urlSize = new URLSearchParams(window.location.search).get("size");
-    if (!needsSize) setSize(sizes[0] ?? null);
-    else if (urlSize && me?.size === urlSize && me.stockQuantity > 0) setSize(urlSize);
+    if (!root) return;
     track("PRODUCT_VIEW", { productId: root.id, value: root.price, currency: "USD", properties: { sku: root.sku } });
-  }, [root, colors, sizes, needsSize]);
+  }, [root]);
 
-  const inColor = useMemo(() => variants.filter((v) => !colors.length || v.color === color), [variants, colors, color]);
-  const variantForSize = useCallback((s: string) => inColor.find((v) => v.size === s), [inColor]);
+  const inColor = useMemo(
+    () => (fullOptions || !color ? variants : variants.filter((v) => v.color === color)),
+    [variants, fullOptions, color],
+  );
+  const activeSize = needsSize ? size : sizes[0] ?? null;
+  const matchingVariants = useMemo(() => {
+    if (fullOptions || sizes.length === 0) return inColor;
+    return activeSize === null ? [] : inColor.filter((v) => v.size === activeSize);
+  }, [fullOptions, sizes.length, inColor, activeSize]);
+  const needsOption = matchingVariants.length > 1;
+  const { choices, longList, packs } = useMemo(
+    () => variantOptions(needsOption ? matchingVariants : [], fullOptions),
+    [needsOption, matchingVariants, fullOptions],
+  );
+  const pickedChoice = choices.find(({ variant }) => variant.id === optionId);
+  const selectedPack = selection.pack ?? pickedChoice?.pack ?? null;
+  const visibleChoices = packs.length ? choices.filter(({ pack }) => pack === selectedPack) : choices;
 
   /** The SKU the shopper has fully picked. */
-  const resolved = useMemo(() => {
-    if (options.length) return variants.find((v) => (v.variantName ?? v.sku) === option) ?? null;
-    return inColor.find((v) => !sizes.length || v.size === size) ?? null;
-  }, [options, variants, option, inColor, sizes, size]);
-  /** The SKU whose photos are shown: the picked one, else the colour's first. */
-  const display = resolved ?? inColor.find((v) => v.id === root?.id) ?? inColor[0] ?? variants[0] ?? null;
+  const resolved = (needsOption ? pickedChoice?.variant : matchingVariants[0]) ?? null;
+  const selectedOption = pickedChoice?.label;
+  /** Preview the selected size while a specific option is still pending. */
+  const displayCandidates = selectedPack !== null ? visibleChoices.map(({ variant }) => variant)
+    : matchingVariants.length ? matchingVariants : inColor;
+  const display = resolved ?? displayCandidates.find((v) => v.id === root?.id) ?? displayCandidates[0] ?? variants[0] ?? null;
 
   // FR-ST-07 + NFR-04: keep the address bar on the chosen SKU's clean slug.
   useEffect(() => {
@@ -268,6 +329,7 @@ export function DayloraProduct({ requested, initial }: { requested: string; init
   const toastTimer = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => () => clearTimeout(toastTimer.current), []);
   const sizeOptRef = useRef<HTMLFieldSetElement>(null);
+  const variantOptRef = useRef<HTMLFieldSetElement>(null);
 
   /* ---- Print on demand: the shopper's own design (PersonalizeDesigner) ---- */
   const parentKey = root?.parent.id ?? null;
@@ -343,61 +405,66 @@ export function DayloraProduct({ requested, initial }: { requested: string; init
   const dept = root.category;
   const sub = parent.subcategory;
   const type = parent.productType;
-  const sizeOut = (s: string) => {
-    const v = variantForSize(s);
-    return !v || v.stockQuantity <= 0;
-  };
+  const sizeOut = (s: string) => !inColor.some((v) => v.size === s && v.stockQuantity > 0);
   const allSizesOut = needsSize && sizes.every(sizeOut);
   const someSizesOut = needsSize && sizes.some(sizeOut);
   const state = resolved ? stockState(resolved.stockQuantity, resolved.lowStockThreshold ?? config?.lowStockThreshold) : null;
-  const soldOut = state === "out" || allSizesOut || variants.every((v) => v.stockQuantity <= 0);
+  const soldOut = state === "out" || allSizesOut || inColor.every((v) => v.stockQuantity <= 0);
 
-  const prices = inColor.map((v) => v.price);
+  const prices = displayCandidates.length ? displayCandidates.map((v) => v.price) : [display.price];
   const minPrice = Math.min(...prices), maxPrice = Math.max(...prices);
   const price = resolved?.price ?? minPrice;
-  const priced = resolved ?? inColor.find((v) => v.price === minPrice) ?? display;
+  const priced = resolved ?? displayCandidates.find((v) => v.price === minPrice) ?? display;
   const was = priced.mrp && priced.mrp > price ? priced.mrp : null;
   const savePct = was ? Math.round(((was - price) / was) * 100) : 0;
   // Packs: what one unit costs ("$2.33 each").
-  const units = options.length && resolved ? packCount(resolved.variantName) : 1;
+  const units = fullOptions && resolved ? packCount(resolved.variantName) : 1;
   const priceNote =
     !resolved && maxPrice > minPrice
-      ? `Up to ${usd(maxPrice)} depending on size`
+      ? `Up to ${usd(maxPrice)} depending on ${needsOption ? "option" : "size"}`
       : units > 1
         ? `${usd(Math.round((price / units) * 100) / 100)} each`
         : "";
 
-  const what = resolved?.size && needsSize ? ` in ${resolved.size}` : options.length && resolved ? ` in ${option}` : colors.length > 1 ? ` in ${color}` : "";
+  const what = resolved?.size && needsSize ? ` in ${resolved.size}` : selectedOption ? ` in ${selectedOption}` : showColors ? ` in ${color}` : "";
   const stockText = soldOut
     ? state === "out" && !allSizesOut
       ? `Out of stock${what}`
-      : colors.length > 1 && !variants.every((v) => v.stockQuantity <= 0)
+      : showColors && variants.some((v) => v.stockQuantity > 0)
         ? "Out of stock in this color"
         : "Out of stock · check back soon"
     : state === "low"
       ? `Only ${resolved!.stockQuantity} left${what}. Order soon`
       : state === "in"
         ? "In stock · ships in 1–2 business days"
-        : someSizesOut
-          ? colors.length > 1
-            ? "Some sizes are sold out in this color"
-            : "Some sizes are sold out"
-          : "Select a size to see availability";
+        : needsOption
+          ? "Select an option to see availability"
+          : someSizesOut
+            ? showColors ? "Some sizes are sold out in this color" : "Some sizes are sold out"
+            : "Select a size to see availability";
   const stockClass = soldOut ? "out" : state ?? "idle";
 
-  const pickColor = (c: string) => {
-    setColor(c);
+  const pick = (replacement: Selection) => {
+    setSelection(replacement);
+    setSelectionError(null);
     setCartError(null);
-    const v = variants.find((x) => x.color === c && x.size === size);
-    if (needsSize && (!v || v.stockQuantity <= 0)) setSize(null);
+  };
+
+  const pickColor = (c: string) => {
+    const keepSize = needsSize && variants.some((v) => v.color === c && v.size === size && v.stockQuantity > 0);
+    pick({ color: c, size: keepSize ? size : null, optionId: null, pack: null });
   };
 
   const addToCart = async () => {
-    if (needsSize && !size) {
-      setSizeError(true);
-      const o = sizeOptRef.current;
-      o?.scrollIntoView({ behavior: "smooth", block: "center" });
-      o?.querySelector<HTMLInputElement>("input:not(:disabled)")?.focus({ preventScroll: true });
+    const missing = needsSize && !size ? "size" : needsOption && !resolved ? "option" : null;
+    if (missing) {
+      setSelectionError(missing);
+      const field = missing === "size" ? sizeOptRef.current : variantOptRef.current;
+      field?.scrollIntoView({ behavior: "smooth", block: "center" });
+      const control = missing === "option" && longList
+        ? (packs.length && selectedPack === null ? "#variant-pack" : "#variant-select")
+        : "input:not(:disabled)";
+      field?.querySelector<HTMLElement>(control)?.focus({ preventScroll: true });
       return;
     }
     if (!resolved || soldOut || adding) return;
@@ -420,9 +487,10 @@ export function DayloraProduct({ requested, initial }: { requested: string; init
         properties: { sku: resolved.sku, quantity: qty, personalized: !!design },
       });
       const bits = [
-        colors.length > 1 ? resolved.color : null,
+        showColors ? resolved.color : null,
         needsSize ? resolved.size : null,
-        options.length ? option : null,
+        selectedPack !== null ? packLabel(selectedPack) : null,
+        selectedOption,
         design ? "personalized" : null,
       ].filter(Boolean);
       setToast(`${parent.name}${bits.length ? `, ${bits.join(", ")}` : ""} × ${qty}`);
@@ -488,7 +556,7 @@ export function DayloraProduct({ requested, initial }: { requested: string; init
     addSpec(k.replace(/_/g, " "), v);
   });
   specRows(root.specifications).forEach(([k, v]) => addSpec(k, v));
-  addSpec("Color", colors.length > 1 ? null : shown.color);
+  addSpec("Color", showColors ? null : shown.color);
   addSpec("Size", needsSize ? null : shown.size);
   addSpec("Material", shown.material);
   addSpec("Pattern", shown.pattern);
@@ -506,19 +574,19 @@ export function DayloraProduct({ requested, initial }: { requested: string; init
   const addLabel = soldOut ? "Out of stock" : adding ? "Adding…" : "Add to cart";
   const tip = needsSize ? fitTip(attrs.Fit, type) : null;
   // Clothing with sizes always gets a size guide: the uploaded chart, else the built-in tables.
-  const hasGuide = needsSize && deptSlug === "clothing";
+  const hasGuide = sizes.length > 1 && deptSlug === "clothing";
   const women = /women/i.test(attrs.Gender ?? sub?.name ?? "");
-  const optLabel = deptSlug === "grocery" ? "Pack size" : deptSlug === "beauty" ? "Size" : "Option";
-  const singlePrice = variants.find((v) => packCount(v.variantName) === 1)?.price;
+  const optLabel = fullOptions && deptSlug === "grocery" ? "Pack size" : fullOptions && deptSlug === "beauty" ? "Size" : "Option";
+  const singlePrice = fullOptions ? variants.find((v) => packCount(v.variantName) === 1)?.price : undefined;
+  const optionPricesDiffer = maxPrice > minPrice;
   /** Sub-label under a pack or size option: the saving per unit for packs, else its price when prices differ. */
-  const optSub = (v: ProductVariantResponse | undefined) => {
-    if (!v) return null;
+  const optSub = (v: ProductVariantResponse) => {
     const n = packCount(v.variantName);
     if (n > 1 && singlePrice) {
       const save = Math.round((1 - v.price / (n * singlePrice)) * 100);
       return save > 0 ? { text: `Save ${save}%`, muted: false } : null;
     }
-    return new Set(variants.map((x) => x.price)).size > 1 ? { text: usd(v.price), muted: true } : null;
+    return optionPricesDiffer ? { text: usd(v.price), muted: true } : null;
   };
   const steps = parent.usageInstructions && deptSlug === "beauty" ? toSteps(parent.usageInstructions) : null;
   const ratingCount = root.ratingCount ?? parent.ratingCount ?? 0;
@@ -594,7 +662,7 @@ export function DayloraProduct({ requested, initial }: { requested: string; init
                       </div>
                     ))
                   ) : (
-                    <div className="slide ph" style={{ background: color ? `color-mix(in srgb, ${colorHex(color)} 18%, #F4F6F8)` : "#EEF1F4" }}>
+                    <div className="slide ph" style={{ background: shown.color ? `color-mix(in srgb, ${colorHex(shown.color)} 18%, #F4F6F8)` : "#EEF1F4" }}>
                       <div className="ph-slide">
                         <DayloraIcon name="box" />
                       </div>
@@ -676,7 +744,7 @@ export function DayloraProduct({ requested, initial }: { requested: string; init
             </div>
 
             <div className="opts">
-              {colors.length > 1 ? (
+              {showColors ? (
                 <fieldset className="opt">
                   <legend>
                     Color: <span>{color}</span>
@@ -693,14 +761,14 @@ export function DayloraProduct({ requested, initial }: { requested: string; init
                     ))}
                   </div>
                 </fieldset>
-              ) : colors.length === 1 ? (
+              ) : colors.length === 1 && !mixedDimensions ? (
                 <p className="opt-static">
                   <b>Color:</b> {colors[0]}
                 </p>
               ) : null}
 
               {needsSize && (
-                <fieldset className={`opt${sizeError ? " has-error" : ""}`} ref={sizeOptRef}>
+                <fieldset className={`opt${selectionError === "size" ? " has-error" : ""}`} ref={sizeOptRef}>
                   <legend>
                     Size: <span>{size ?? "Select a size"}</span>
                     {hasGuide && (
@@ -728,11 +796,7 @@ export function DayloraProduct({ requested, initial }: { requested: string; init
                             value={s}
                             disabled={out}
                             checked={size === s}
-                            onChange={() => {
-                              setSize(s);
-                              setSizeError(false);
-                              setCartError(null);
-                            }}
+                            onChange={() => pick({ color, size: s, optionId: null, pack: null })}
                           />
                           <label className="size" htmlFor={`s-${s}`}>
                             {s}
@@ -750,28 +814,73 @@ export function DayloraProduct({ requested, initial }: { requested: string; init
                 </fieldset>
               )}
 
-              {options.length > 0 && (
-                <fieldset className="opt">
+              {needsOption && (
+                <fieldset className={`opt${selectionError === "option" ? " has-error" : ""}`} ref={variantOptRef}>
                   <legend>
-                    {optLabel}: <span>{option}</span>
+                    {longList ? "Options" : <>{optLabel}: <span>{selectedOption ?? "Select an option"}</span></>}
                   </legend>
-                  <div className="sizes" id="vars">
-                    {options.map((o, i) => {
-                      const v = variants.find((x) => (x.variantName ?? x.sku) === o);
-                      const out = !v || v.stockQuantity <= 0;
-                      const small = optSub(v);
-                      return (
-                        <React.Fragment key={o}>
-                          <input type="radio" name="option" id={`o-${i}`} value={o} checked={option === o} onChange={() => setOption(o)} />
-                          <label className="size pack" htmlFor={`o-${i}`}>
-                            {o}
-                            {small && <small className={small.muted ? "m" : undefined}>{small.text}</small>}
-                            {out && <span className="sr-only">, out of stock</span>}
-                          </label>
-                        </React.Fragment>
-                      );
-                    })}
-                  </div>
+                  {longList ? (
+                    <div className="variant-controls">
+                      {packs.length > 0 && (
+                        <label htmlFor="variant-pack">
+                          Pack size
+                          <select
+                            id="variant-pack"
+                            value={selectedPack ?? ""}
+                            aria-invalid={selectionError === "option" && selectedPack === null}
+                            onChange={(event) => pick({ ...selection, pack: Number(event.target.value), optionId: null })}
+                          >
+                            <option value="" disabled>Choose a pack size</option>
+                            {packs.map((count) => <option key={count} value={count}>{packLabel(count)}</option>)}
+                          </select>
+                        </label>
+                      )}
+                      <label htmlFor="variant-select">
+                        {optLabel}
+                        <select
+                          id="variant-select"
+                          value={pickedChoice?.variant.id ?? ""}
+                          disabled={packs.length > 0 && selectedPack === null}
+                          aria-invalid={selectionError === "option" && (packs.length === 0 || selectedPack !== null)}
+                          onChange={(event) => pick({ ...selection, pack: selectedPack, optionId: event.target.value })}
+                        >
+                          <option value="" disabled>{packs.length > 0 && selectedPack === null ? "Choose a pack size first" : "Choose an option"}</option>
+                          {visibleChoices.map(({ variant, label }) => (
+                            <option key={variant.id} value={variant.id}>
+                              {label} · {usd(variant.price)}{variant.stockQuantity <= 0 ? " · Out of stock" : ""}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                  ) : (
+                    <div className="sizes" id="vars">
+                      {choices.map(({ variant, label }, i) => {
+                        const small = optSub(variant);
+                        return (
+                          <React.Fragment key={variant.id}>
+                            <input
+                              type="radio"
+                              name="option"
+                              id={`o-${i}`}
+                              value={variant.id}
+                              checked={optionId === variant.id}
+                              onChange={() => pick({ ...selection, optionId: variant.id })}
+                            />
+                            <label className="size pack" htmlFor={`o-${i}`}>
+                              {label}
+                              {small && <small className={small.muted ? "m" : undefined}>{small.text}</small>}
+                              {variant.stockQuantity <= 0 && <span className="sr-only">, out of stock</span>}
+                            </label>
+                          </React.Fragment>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <p className="opt-error" role="alert">
+                    <DayloraIcon name="alert" />
+                    {packs.length > 0 && selectedPack === null ? "Select a pack size to see its options." : "Select an option to add this to your cart."}
+                  </p>
                 </fieldset>
               )}
             </div>
