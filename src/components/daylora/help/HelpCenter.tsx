@@ -9,23 +9,24 @@ import { useAuthStore } from "@/store/useAuthStore";
 import supportService from "@/services/public/support.service";
 import { getApiErrorMessage } from "@/lib/apiError";
 import { HELP_TOPICS, helpTopicTitle, type HelpTopic } from "./helpTopics";
+import {
+  ACCOUNT_ORDERS,
+  CancellationPolicy,
+  PrivacyPolicy,
+  ReturnsPolicy,
+  ShippingPolicy,
+  TermsPolicy,
+  Val,
+  type Policy,
+} from "./policies";
 
 /* =====================================================================
-   Help center (design 10): /help?t=home|shipping|returns|faq|contact|privacy|terms
+   Help center (design 10): /help?t=home|shipping|returns|cancellation|faq|contact|privacy|terms
    Shipping fees, the free-shipping threshold, delivery times and the return
    window come from GET /api/store/config, so this page never contradicts checkout.
    ===================================================================== */
 
-const ACCOUNT_ORDERS = "/account#orders";
-
 /* ---------------------------------------------------------------- policy */
-
-interface Policy {
-  /** "$35", or null when standard shipping is never free. */
-  threshold: string | null;
-  options: { name: string; delivery: string; fee: string; freeOver: boolean }[];
-  returnDays: number;
-}
 
 function money(n: number, currency = "USD"): string {
   return new Intl.NumberFormat("en-US", {
@@ -49,11 +50,6 @@ function toPolicy(c: StoreConfig): Policy {
       freeOver: o.method === "STANDARD" && threshold != null,
     })),
   };
-}
-
-/** A policy value, or a placeholder while the store config loads. */
-function Val({ p, children }: { p: Policy | null; children: (p: Policy) => ReactNode }) {
-  return p ? <>{children(p)}</> : <span className="skel-txt" aria-label="Loading" />;
 }
 
 /* ---------------------------------------------------------------- FAQs */
@@ -89,7 +85,9 @@ function faqGroups(p: Policy | null): [string, Faq[]][] {
           "Can I change or cancel my order?",
           "You can cancel an order from ",
           { t: "Your orders", href: ACCOUNT_ORDERS },
-          " until it ships. After that you can return it once it arrives.",
+          " until it ships. The window is short because suppliers pack orders quickly, usually within 2 hours. After it ships you can refuse the delivery or return it for free. See our ",
+          { t: "Cancellation policy", href: "/help?t=cancellation" },
+          ".",
         ),
         faq(
           "Why was I charged sales tax?",
@@ -102,7 +100,7 @@ function faqGroups(p: Policy | null): [string, Faq[]][] {
       [
         faq(
           "When will my order ship?",
-          "Orders placed by 2 PM ET on a business day usually ship the same day. Your confirmation email shows the estimated delivery date.",
+          "Suppliers usually pack orders within 1–2 business days, and most orders arrive within 3–7 business days. Orders placed after 2 PM ET or at weekends start processing the next business day. Each product page shows its own estimate.",
         ),
         faq(
           "How do I track my package?",
@@ -114,9 +112,9 @@ function faqGroups(p: Policy | null): [string, Faq[]][] {
         ),
         faq(
           "My package says delivered but I can't find it.",
-          "Check around your door, with neighbors and your mailbox. If it hasn't turned up within 2 days, ",
+          "Check with neighbors and anywhere the carrier may have left it safely. If it's still missing 24 hours later, ",
           { t: "contact us", href: "/help?t=contact" },
-          " and we'll send a replacement or refund.",
+          " and we'll open a claim with the carrier.",
         ),
         faq("Do you ship outside the US?", "Not yet. We ship to all 50 states and Washington, DC."),
       ],
@@ -128,15 +126,15 @@ function faqGroups(p: Policy | null): [string, Faq[]][] {
           "How do I return something?",
           "Go to ",
           { t: "Your orders", href: ACCOUNT_ORDERS },
-          `, choose Return items, and pick drop-off or pickup. Returns are free ${window}.`,
+          `, choose the item and a reason, and we'll email you a prepaid label. Returns are free ${window}.`,
         ),
         faq(
           "When will I get my refund?",
-          "Within 5–7 business days after we receive your return, to your original payment method.",
+          "We process it within 5–7 business days of the item arriving back and passing a condition check, to your original payment method. Your bank may take a few more days to show it.",
         ),
         faq(
           "What can't be returned?",
-          "Opened grocery and personal care items, and anything marked Final sale. Damaged or wrong items can always be returned.",
+          "Perishable food, opened personal care items, underwear and swimwear without the hygiene seal, pierced jewelry, and custom or personalized items. These are marked on the product page. Faulty, damaged or wrong items are always covered.",
         ),
       ],
     ],
@@ -275,163 +273,6 @@ function HomePage({ p }: { p: Policy | null }) {
           <FaqItem key={f.id} f={f} />
         ))}
       </div>
-    </>
-  );
-}
-
-function ShippingPage({ p, failed }: { p: Policy | null; failed: boolean }) {
-  return (
-    <>
-      <h1>Shipping</h1>
-      <p className="lead">
-        {p?.threshold && <>Free standard shipping on orders of {p.threshold} or more. </>}
-        Every order gets tracking.
-      </p>
-      {failed ? (
-        <ConfigError />
-      ) : (
-        <div className="tbl-wrap">
-          <table className="tbl">
-            <thead>
-              <tr>
-                <th>Option</th>
-                <th>Delivery</th>
-                {p && !p.threshold ? (
-                  <th>Price</th>
-                ) : (
-                  <>
-                    <th>
-                      Under <Val p={p}>{(x) => x.threshold}</Val>
-                    </th>
-                    <th>
-                      <Val p={p}>{(x) => x.threshold}</Val> and over
-                    </th>
-                  </>
-                )}
-              </tr>
-            </thead>
-            <tbody>
-              {p
-                ? p.options.map((o) => (
-                    <tr key={o.name}>
-                      <td>
-                        <b>{o.name}</b>
-                      </td>
-                      <td>{o.delivery}</td>
-                      <td>{o.fee}</td>
-                      {p.threshold && (o.freeOver ? <td className="free">Free</td> : <td>{o.fee}</td>)}
-                    </tr>
-                  ))
-                : [0, 1].map((i) => (
-                    <tr key={i}>
-                      {[0, 1, 2, 3].map((j) => (
-                        <td key={j}>
-                          <span className="skel-txt" aria-hidden="true" />
-                        </td>
-                      ))}
-                    </tr>
-                  ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <h2>When your order ships</h2>
-      <p>
-        Orders placed by 2 PM ET on a business day (Monday–Friday, excluding federal holidays) usually ship the same day.
-        Delivery times start once your order ships.
-      </p>
-      <h2>Where we ship</h2>
-      <ul>
-        <li>All 50 states and Washington, DC</li>
-        <li>P.O. boxes with Standard shipping only</li>
-        <li>APO/FPO and international addresses aren&apos;t available yet</li>
-      </ul>
-      <h2>Tracking your order</h2>
-      <p>
-        We email you a tracking link as soon as your order ships. You can also <Link href="/track">track an order</Link> with
-        your order number and ZIP code.
-      </p>
-      <div className="note">
-        <DayloraIcon name="alert" />
-        <span>Some orders arrive in more than one package. Each package gets its own tracking link.</span>
-      </div>
-    </>
-  );
-}
-
-function ConfigError() {
-  return (
-    <div className="alert err" role="alert">
-      <DayloraIcon name="alert" />
-      <p>We couldn&apos;t load our current rates. The rates shown at checkout always apply. Please refresh to try again.</p>
-    </div>
-  );
-}
-
-function ReturnsPage({ p, failed }: { p: Policy | null; failed: boolean }) {
-  return (
-    <>
-      <h1>Returns &amp; refunds</h1>
-      <p className="lead">
-        Free returns within <Val p={p}>{(x) => `${x.returnDays} days`}</Val> of delivery.
-      </p>
-      {failed && <ConfigError />}
-      <ol className="steps-n">
-        <li>
-          <b>Start your return</b>In <Link href={ACCOUNT_ORDERS}>Your orders</Link>, choose the items and a reason.
-        </li>
-        <li>
-          <b>Drop it off</b>Choose drop-off or a scheduled pickup. We&apos;ll email you the details.
-        </li>
-        <li>
-          <b>Get your refund</b>Within 5–7 business days after we receive it.
-        </li>
-      </ol>
-      <h2>What can be returned</h2>
-      <div className="tbl-wrap">
-        <table className="tbl">
-          <thead>
-            <tr>
-              <th>Category</th>
-              <th>Condition</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>Clothing</td>
-              <td>Unworn, unwashed, with tags attached</td>
-            </tr>
-            <tr>
-              <td>Electronics, home, toys, sports</td>
-              <td>In original condition and packaging, with all parts</td>
-            </tr>
-            <tr>
-              <td>Grocery, beauty and personal care</td>
-              <td>Unopened only, for hygiene and safety</td>
-            </tr>
-            <tr>
-              <td>Books and stationery</td>
-              <td>Unused and in resalable condition</td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <h2>Can&apos;t be returned</h2>
-      <ul>
-        <li>Opened grocery, beauty and personal care items</li>
-        <li>Items marked Final sale</li>
-        <li>Gift cards</li>
-      </ul>
-      <h2>Damaged or wrong item?</h2>
-      <p>
-        Let us know within 7 days of delivery with a photo and we&apos;ll send a replacement or refund, including any shipping
-        you paid. <Link href="/help?t=contact">Contact us</Link>.
-      </p>
-      <h2>Exchanges</h2>
-      <p>
-        To get a different size or color, return the item and place a new order. That&apos;s the fastest way to get the one you
-        want.
-      </p>
     </>
   );
 }
@@ -736,56 +577,6 @@ function ContactPage() {
   );
 }
 
-const DRAFT_NOTE = "This is a summary. The full legal wording will be published before launch.";
-
-function PrivacyPage() {
-  return (
-    <>
-      <h1>Privacy policy</h1>
-      <p className="draft">{DRAFT_NOTE}</p>
-      <p className="lead">How we collect, use and protect your information when you shop with us.</p>
-      <h2>What we collect</h2>
-      <p>
-        Your name, email, shipping address, phone number and order history. Card payments are handled by our payment
-        provider; we never store full card numbers.
-      </p>
-      <h2>How we use it</h2>
-      <ul>
-        <li>To process and deliver your orders</li>
-        <li>To send order and delivery updates</li>
-        <li>To send marketing emails, only if you opt in</li>
-      </ul>
-      <section id="dns" style={{ display: "contents" }}>
-        <h2 id="choices">Your privacy choices</h2>
-        <p>
-          California and other state residents can ask to see, correct or delete their data, and can opt out of the sale or
-          sharing of personal information. <Link href="/help?t=contact">Contact us</Link> to make a request.
-        </p>
-      </section>
-    </>
-  );
-}
-
-function TermsPage() {
-  return (
-    <>
-      <h1>Terms of use</h1>
-      <p className="draft">{DRAFT_NOTE}</p>
-      <h2>Orders and pricing</h2>
-      <p>
-        Prices are in US dollars. We confirm your order by email. If an item is priced incorrectly, we&apos;ll contact you
-        before shipping.
-      </p>
-      <h2>Returns</h2>
-      <p>
-        See our <Link href="/help?t=returns">Returns &amp; refunds</Link> policy.
-      </p>
-      <h2>Your account</h2>
-      <p>Keep your password private. You&apos;re responsible for orders placed from your account.</p>
-    </>
-  );
-}
-
 /* ---------------------------------------------------------------- shell */
 
 export function HelpCenter({ topic }: { topic: HelpTopic }) {
@@ -796,10 +587,13 @@ export function HelpCenter({ topic }: { topic: HelpTopic }) {
   let body: ReactNode;
   switch (topic) {
     case "shipping":
-      body = <ShippingPage p={p} failed={failed} />;
+      body = <ShippingPolicy p={p} failed={failed} />;
       break;
     case "returns":
-      body = <ReturnsPage p={p} failed={failed} />;
+      body = <ReturnsPolicy p={p} failed={failed} />;
+      break;
+    case "cancellation":
+      body = <CancellationPolicy p={p} />;
       break;
     case "faq":
       body = <FaqPage p={p} />;
@@ -808,10 +602,10 @@ export function HelpCenter({ topic }: { topic: HelpTopic }) {
       body = <ContactPage />;
       break;
     case "privacy":
-      body = <PrivacyPage />;
+      body = <PrivacyPolicy />;
       break;
     case "terms":
-      body = <TermsPage />;
+      body = <TermsPolicy p={p} />;
       break;
     default:
       body = <HomePage p={p} />;
