@@ -13,12 +13,14 @@ export function DayloraInfoPage({
   eyebrow,
   title,
   intro,
+  introAction,
   sections = [],
   draft = false,
 }: {
   eyebrow: string;
   title: string;
   intro: ReactNode;
+  introAction?: ReactNode;
   sections?: InfoSection[];
   /** Page copy isn't written yet: shows a notice instead of placeholder text. */
   draft?: boolean;
@@ -35,6 +37,7 @@ export function DayloraInfoPage({
           <span className="t-eyebrow">{eyebrow}</span>
           <h1>{title}</h1>
           <p>{intro}</p>
+          {introAction && <div>{introAction}</div>}
         </header>
         {draft && (
           <div className="info-draft" role="note">
