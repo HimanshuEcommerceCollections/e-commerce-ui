@@ -100,7 +100,7 @@ function faqGroups(p: Policy | null): [string, Faq[]][] {
       [
         faq(
           "When will my order ship?",
-          "Suppliers usually pack orders within 1–2 business days, and most orders arrive within 3–7 business days. Orders placed after 2 PM ET or at weekends start processing the next business day. Each product page shows its own estimate.",
+          "Suppliers usually pack ready-to-ship orders within 1–2 business days, and most orders arrive within 3–7 business days. Made-to-order items can take longer. Check the product description for production times where available. Orders placed after 2 PM ET or at weekends start processing the next business day.",
         ),
         faq(
           "How do I track my package?",

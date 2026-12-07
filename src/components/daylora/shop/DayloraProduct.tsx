@@ -85,16 +85,6 @@ function variantOptions(variants: ProductVariantResponse[], fullName: boolean) {
 
 type Selection = { color: string | null; size: string | null; optionId: string | null; pack: number | null };
 
-function addBusinessDays(from: Date, n: number) {
-  const d = new Date(from);
-  while (n > 0) {
-    d.setDate(d.getDate() + 1);
-    if (d.getDay() % 6) n--;
-  }
-  return d;
-}
-const fmtDay = (d: Date) => d.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
-
 /** Fit advice under the sizes (design copy), from the Fit attribute. */
 function fitTip(fit: string | undefined, type: string | null) {
   if (fit === "Slim") return "Slim fit. Between sizes? Size up.";
@@ -277,14 +267,9 @@ export function DayloraProduct({ requested, initial, requestedColor, requestedSi
     setQty((q) => Math.min(q, maxQty));
   }, [maxQty]);
 
-  /* ---- Delivery estimate (FR-ST-06), client-only to avoid a date mismatch ---- */
-  const [eta, setEta] = useState("");
+  /* ---- Store-wide shipping rates. Product production time is separate. ---- */
   const standard = config?.shippingOptions.find((o) => o.method === "STANDARD");
   const express = config?.shippingOptions.find((o) => o.method === "EXPRESS");
-  useEffect(() => {
-    const min = standard?.minDays ?? 3, max = standard?.maxDays ?? 5;
-    setEta(`${fmtDay(addBusinessDays(new Date(), min))} – ${fmtDay(addBusinessDays(new Date(), max))}`);
-  }, [standard?.minDays, standard?.maxDays]);
 
   /* ---- Accordions: all open on desktop, only the first on phones ---- */
   const detailsRef = useRef<HTMLElement>(null);
@@ -436,7 +421,7 @@ export function DayloraProduct({ requested, initial, requestedColor, requestedSi
     : state === "low"
       ? `Only ${resolved!.stockQuantity} left${what}. Order soon`
       : state === "in"
-        ? "In stock · ships in 1–2 business days"
+        ? "In stock"
         : needsOption
           ? "Select an option to see availability"
           : someSizesOut
@@ -933,17 +918,10 @@ export function DayloraProduct({ requested, initial, requestedColor, requestedSi
                 <div>
                   <strong>{freeOver != null ? "Free shipping" : "Standard shipping"}</strong>
                   <span>
-                    {eta && (
-                      <>
-                        Arrives <b>{eta}</b>
-                      </>
-                    )}
-                    {freeOver != null && (
-                      <>
-                        {" · "}
-                        {price >= freeOver ? "this item ships free" : `orders ${usd(freeOver).replace(".00", "")}+`}
-                      </>
-                    )}
+                    {freeOver != null && (price >= freeOver
+                      ? "This item ships free. "
+                      : `On orders ${usd(freeOver).replace(".00", "")}+. `)}
+                    Shipping options at checkout.
                   </span>
                 </div>
               </div>
@@ -1063,17 +1041,14 @@ export function DayloraProduct({ requested, initial, requestedColor, requestedSi
                     <>
                       <dt>Standard</dt>
                       <dd>
-                        {freeOver != null ? `Free on orders ${usd(freeOver)}+, otherwise ${usd(Number(standard.fee))}` : usd(Number(standard.fee))} ·{" "}
-                        {standard.estimatedDelivery}
+                        {freeOver != null ? `Free on orders ${usd(freeOver)}+, otherwise ${usd(Number(standard.fee))}` : usd(Number(standard.fee))}
                       </dd>
                     </>
                   )}
                   {express && (
                     <>
                       <dt>Express</dt>
-                      <dd>
-                        {usd(Number(express.fee))} · {express.estimatedDelivery}
-                      </dd>
+                      <dd>{usd(Number(express.fee))}</dd>
                     </>
                   )}
                   <dt>Returns</dt>

@@ -262,7 +262,7 @@ export function ShippingPolicy({ p, failed }: { p: Policy | null; failed: boolea
           <b>All 50 states and Washington, DC.</b> No international shipping at the moment.
         </Pt>
         <Pt>
-          <b>Most orders arrive in 3–7 business days.</b> Each product page shows its own estimate.
+          <b>Most orders arrive in 3–7 business days.</b> Made-to-order items can take longer.
         </Pt>
         <Pt>
           <b>Orders can arrive in more than one parcel</b> if items come from different suppliers. You are never charged
@@ -324,8 +324,8 @@ export function ShippingPolicy({ p, failed }: { p: Policy | null; failed: boolea
           ]}
         />
         <p>
-          <b>Each product page shows its own estimate, because suppliers work to different timescales.</b> A made-to-order
-          item takes longer than something sitting on a shelf.
+          Made-to-order items may need extra production time before they ship. Check the product description for
+          production times where available.
         </p>
         <p>
           Orders placed after 2 PM ET or at weekends begin processing the next business day. Public holidays add a day.
