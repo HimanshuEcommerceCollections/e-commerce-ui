@@ -236,7 +236,7 @@ function CatalogTab({ onImported }: { onImported: () => void }) {
           />
         </div>
         <select
-          className="select"
+          className="sel"
           aria-label="Category"
           value={category || data?.selectedCategory || ""}
           onChange={(e) => setCategory(e.target.value)}
@@ -452,7 +452,13 @@ function ImportDrawer({
       open={!!product}
       onClose={onClose}
       title={product?.name ?? "Scalable Press product"}
-      sub={product ? `ID: ${product.id}` : undefined}
+      sub={
+        detail
+          ? `${detail.id} · ${detail.variants.length} variants${detail.startingAtPrice !== null ? ` · from ${money(detail.startingAtPrice, detail.currency)}` : ""}`
+          : product
+            ? `ID: ${product.id}`
+            : undefined
+      }
       foot={
         detail && !detail.importedParentId ? (
           <>
@@ -483,62 +489,102 @@ function ImportDrawer({
             </div>
           ) : null}
           {detail.images.length ? (
-            <div style={{ display: "flex", gap: 8, marginBottom: 16, overflowX: "auto" }}>
-              {detail.images.slice(0, 4).map((u) => (
-                <Thumb key={u} src={u} />
-              ))}
+            <div className="d-sec">
+              <div style={{ display: "flex", gap: 8, overflowX: "auto" }}>
+                {detail.images.slice(0, 4).map((u) => (
+                  <Thumb key={u} src={u} />
+                ))}
+              </div>
+            </div>
+          ) : null}
+          {detail.brand || detail.style || detail.type ? (
+            <div className="d-sec">
+              <dl className="kv">
+                {detail.brand ? (
+                  <>
+                    <dt>Brand</dt>
+                    <dd>{detail.brand}</dd>
+                  </>
+                ) : null}
+                {detail.style ? (
+                  <>
+                    <dt>Style</dt>
+                    <dd>{detail.style}</dd>
+                  </>
+                ) : null}
+                {detail.type ? (
+                  <>
+                    <dt>Type</dt>
+                    <dd>{detail.type}</dd>
+                  </>
+                ) : null}
+                <dt>Available</dt>
+                <dd>{detail.available ? "Yes" : "No"}</dd>
+              </dl>
             </div>
           ) : null}
           {detail.description ? (
-            <p className="sub" style={{ marginBottom: 16 }}>
-              {detail.description}
-            </p>
+            <div className="d-sec">
+              <h3>About</h3>
+              <p className="sub" style={{ whiteSpace: "pre-line" }}>
+                {detail.description}
+              </p>
+            </div>
           ) : null}
 
           {!detail.importedParentId ? (
-            <div className="form-grid" style={{ marginBottom: 16 }}>
-              <label className="field">
-                <span>Product name</span>
-                <input className="input" value={name} onChange={(e) => setName(e.target.value)} />
-              </label>
-              <label className="field">
-                <span>Brand</span>
-                <input className="input" value={brand} onChange={(e) => setBrand(e.target.value)} />
-              </label>
-              <label className="field">
-                <span>Subcategory</span>
-                <select className="select" value={subcategoryId} onChange={(e) => setSubcategoryId(e.target.value)}>
-                  {subcategories.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                <span>Markup %</span>
-                <input className="input" type="number" min="0" max="1000" value={markup} onChange={(e) => setMarkup(e.target.value)} />
-              </label>
-              <label className="field">
-                <span>Catalog status</span>
-                <select className="select" value={status} onChange={(e) => setStatus(e.target.value as ProductStatus)}>
-                  {(Object.keys(PRODUCT_STATUS_LABEL) as ProductStatus[]).map((s) => (
-                    <option key={s} value={s}>
-                      {PRODUCT_STATUS_LABEL[s]}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <label className="field">
-                <span>Default print file URL (optional)</span>
-                <input
-                  className="input"
-                  type="url"
-                  placeholder="https://…/artwork.png"
-                  value={printFileUrl}
-                  onChange={(e) => setPrintFileUrl(e.target.value)}
-                />
-              </label>
+            <div className="d-sec">
+              <h3>Add to catalog</h3>
+              <div className="form">
+                <div className="row2">
+                  <div className="fld">
+                    <label>Product name</label>
+                    <input className="inp" value={name} onChange={(e) => setName(e.target.value)} />
+                  </div>
+                  <div className="fld">
+                    <label>Brand</label>
+                    <input className="inp" value={brand} onChange={(e) => setBrand(e.target.value)} />
+                  </div>
+                </div>
+                <div className="row2">
+                  <div className="fld">
+                    <label>Subcategory</label>
+                    <select className="sel inp" value={subcategoryId} onChange={(e) => setSubcategoryId(e.target.value)}>
+                      {subcategories.map((s) => (
+                        <option key={s.id} value={s.id}>
+                          {s.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="fld">
+                    <label>Markup %</label>
+                    <input className="inp" type="number" min="0" max="1000" value={markup} onChange={(e) => setMarkup(e.target.value)} />
+                  </div>
+                </div>
+                <div className="row2">
+                  <div className="fld">
+                    <label>Catalog status</label>
+                    <select className="sel inp" value={status} onChange={(e) => setStatus(e.target.value as ProductStatus)}>
+                      {(Object.keys(PRODUCT_STATUS_LABEL) as ProductStatus[]).map((s) => (
+                        <option key={s} value={s}>
+                          {PRODUCT_STATUS_LABEL[s]}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="fld">
+                    <label>Default print file URL (optional)</label>
+                    <input
+                      className="inp"
+                      type="url"
+                      placeholder="https://…/artwork.png"
+                      value={printFileUrl}
+                      onChange={(e) => setPrintFileUrl(e.target.value)}
+                    />
+                  </div>
+                </div>
+              </div>
             </div>
           ) : null}
 
@@ -709,16 +755,16 @@ function ProductsTab({ onChanged }: { onChanged: () => void }) {
           </>
         }
       >
-        <label className="field">
-          <span>Artwork URL (PNG/JPG)</span>
+        <div className="fld">
+          <label>Artwork URL (PNG/JPG)</label>
           <input
-            className="input"
+            className="inp"
             type="url"
             placeholder="https://…/artwork.png"
             value={printUrl}
             onChange={(e) => setPrintUrl(e.target.value)}
           />
-        </label>
+        </div>
       </Drawer>
     </>
   );
@@ -843,7 +889,7 @@ function OrdersTab({ testMode, onChanged }: { testMode: boolean; onChanged: () =
                     ) : (
                       <div className="actions" style={{ justifyContent: "flex-end" }}>
                         <select
-                          className="select"
+                          className="sel"
                           aria-label="Shipping method"
                           value={shipMethod[o.orderId] ?? "STANDARD"}
                           onChange={(e) => setShipMethod((prev) => ({ ...prev, [o.orderId]: e.target.value as ScalablePressShipMethod }))}
