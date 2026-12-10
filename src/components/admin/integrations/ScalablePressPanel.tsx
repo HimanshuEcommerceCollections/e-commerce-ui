@@ -21,7 +21,6 @@ import {
   Icon,
   OrderPill,
   PRODUCT_STATUS_LABEL,
-  StatusPill,
   Thumb,
   money,
   toast,
