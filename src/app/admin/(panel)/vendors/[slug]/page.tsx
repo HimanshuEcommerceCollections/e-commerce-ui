@@ -8,6 +8,7 @@ import type { ConnectionResult, Integration, IntegrationNavItem } from "@/types/
 import { Icon, usePageTitle, whenText } from "@/components/admin/ui";
 import { useAdminSession } from "@/components/admin/useAdminSession";
 import GootenPanel from "@/components/admin/integrations/GootenPanel";
+import ScalablePressPanel from "@/components/admin/integrations/ScalablePressPanel";
 
 /** An integration's own tab: the vendor's adapter screen, or the generic one for a custom API. */
 export default function VendorTabPage() {
@@ -38,6 +39,7 @@ export default function VendorTabPage() {
     );
   }
   if (item.provider === "GOOTEN") return <GootenPanel name={item.name} />;
+  if (item.provider === "SCALABLE_PRESS") return <ScalablePressPanel name={item.name} />;
   return <CustomPanel item={item} />;
 }
 
