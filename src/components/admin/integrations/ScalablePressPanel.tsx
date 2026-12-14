@@ -393,6 +393,7 @@ function ImportDrawer({
   const markupNum = Number(markup);
   const validMarkup = markup.trim() !== "" && Number.isFinite(markupNum) && markupNum >= 0 && markupNum <= 1000;
   const activeQuotes = quoteResults.context === quoteContext && printFileUrl.trim() === quoteArtwork ? quoteResults.rows : {};
+  const estimateDestination = selectedVariants.map((variant) => activeQuotes[variant.sku]?.quote?.destination).find(Boolean);
 
   useEffect(() => {
     publicCategoryService
@@ -672,7 +673,9 @@ function ImportDrawer({
             <div className="d-sec">
               <h3>Quantity-one pricing</h3>
               <p className="sub">
-                Front DTG with Standard shipping to Raleigh, NC 27607. A reference print is used when no print file is supplied.
+                Estimates use front DTG and Standard shipping to the company address
+                {estimateDestination ? ` in ${estimateDestination.city}, ${estimateDestination.state} ${estimateDestination.zip}` : ""}.
+                {" "}Shipping and tax vary by the customer’s delivery address. A sample print is used when no print file is supplied.
               </p>
               {!selectedVariants.length ? <p className="sub">Select a variant to fetch its supplier quote automatically.</p> : (
                 <>
@@ -686,7 +689,7 @@ function ImportDrawer({
                       <thead>
                         <tr>
                           <th>Variant</th>
-                          <th>Supplier quote</th>
+                          <th>Estimated supplier cost</th>
                           <th>Selling price</th>
                         </tr>
                       </thead>
@@ -696,19 +699,22 @@ function ImportDrawer({
                           const quote = result?.quote;
                           const display = (value: number) => money(value, detail.currency);
                           const suggested = quote && validMarkup ? priceWithMarkup(quote.total, markupNum).toFixed(2) : "";
+                          const override = Number(priceOverrides[variant.sku]);
+                          const belowEstimate = quote && override >= 0.01 && Math.round(override * 100) < Math.round(quote.total * 100);
+                          const warningId = `scalable-press-price-warning-${encodeURIComponent(variant.sku)}`;
                           return (
                             <tr key={variant.sku}>
                               <td data-label="Variant" style={{ whiteSpace: "normal" }}>{variant.name}</td>
                               {quote ? (
                                 <>
-                                  <td data-label="Supplier quote" style={{ whiteSpace: "normal" }}>
+                                  <td data-label="Estimated supplier cost" style={{ whiteSpace: "normal" }}>
                                     <strong>{display(quote.total)}</strong>
                                     <div className="sub">
                                       {quote.blank !== null && quote.printing !== null
                                         ? `${display(quote.blank)} blank + ${display(quote.printing)} print`
                                         : `${display(quote.subtotal)} printed`}
                                     </div>
-                                    <div className="sub">{display(quote.shipping)} shipping · {display(quote.fees)} fees · {display(quote.tax)} tax</div>
+                                    <div className="sub">{display(quote.shipping)} estimated shipping · {display(quote.fees)} fees · {display(quote.tax)} estimated tax</div>
                                     <div className="sub">{quote.mode === "test" ? "Test quote" : "Live quote"}</div>
                                   </td>
                                   <td data-label="Selling price">
@@ -716,6 +722,7 @@ function ImportDrawer({
                                       type="number"
                                       className="inp"
                                       aria-label={`Selling price for ${variant.name}`}
+                                      aria-describedby={belowEstimate ? warningId : undefined}
                                       min="0.01"
                                       max="9999999999.99"
                                       step="0.01"
@@ -731,6 +738,7 @@ function ImportDrawer({
                                         });
                                       }}
                                     />
+                                    {belowEstimate ? <div id={warningId} className="err-text">Below estimated supplier cost.</div> : null}
                                   </td>
                                 </>
                               ) : (
