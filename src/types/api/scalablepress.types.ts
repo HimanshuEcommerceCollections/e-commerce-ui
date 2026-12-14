@@ -65,6 +65,28 @@ export interface ScalablePressImportRequest {
   name?: string;
   brand?: string;
   printFileUrl?: string;
+  quotedPrices?: ScalablePressQuotedPrice[];
+}
+
+export interface ScalablePressQuotedPrice {
+  sku: string;
+  total: number;
+  expiresAt: number;
+  proof: string;
+  sellingPrice?: number;
+}
+
+export interface ScalablePressUnitQuote extends ScalablePressQuotedPrice {
+  quantity: 1;
+  mode: "test" | "live";
+  blank: number | null;
+  printing: number | null;
+  subtotal: number;
+  shipping: number;
+  fees: number;
+  tax: number;
+  destination: { city: string; state: string; zip: string };
+  referenceArtwork: boolean;
 }
 
 export interface ScalablePressLink {

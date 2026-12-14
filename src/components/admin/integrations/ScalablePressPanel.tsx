@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import scalablePressService from "@/services/admin/scalablepress.service";
 import publicCategoryService from "@/services/public/category.service";
@@ -13,8 +13,10 @@ import type {
   ScalablePressLink,
   ScalablePressOrderRow,
   ScalablePressProductDetail,
+  ScalablePressQuotedPrice,
   ScalablePressShipMethod,
   ScalablePressStatus,
+  ScalablePressUnitQuote,
 } from "@/types/api/scalablepress.types";
 import {
   Drawer,
@@ -42,6 +44,17 @@ const SUBMISSION_STATE: Record<string, [string, string]> = {
   SUBMITTED: ["Sent", "p-info"],
   FAILED: ["Rejected", "p-bad"],
 };
+
+type QuoteResult = { quote: ScalablePressUnitQuote; error?: never } | { error: string; quote?: never };
+type QuoteResults = { context: string; rows: Record<string, QuoteResult> };
+const MAX_IMPORT_VARIANTS = 100;
+const QUOTE_CONCURRENCY = 4;
+
+function priceWithMarkup(cost: number, markup: number) {
+  const cents = Math.round(cost * 100);
+  const basisPoints = Math.round(markup * 100);
+  return Math.round(cents * (10000 + basisPoints) / 10000) / 100;
+}
 
 /** The Scalable Press integration's tab (Admin › Vendors › <name>). */
 export default function ScalablePressPanel({ name }: { name: string }) {
@@ -366,7 +379,21 @@ function ImportDrawer({
   const [brand, setBrand] = useState("");
   const [printFileUrl, setPrintFileUrl] = useState("");
   const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [variantSearch, setVariantSearch] = useState("");
+  const [priceOverrides, setPriceOverrides] = useState<Record<string, string>>({});
+  const [quoteAttempt, setQuoteAttempt] = useState(0);
+  const [quoteResults, setQuoteResults] = useState<QuoteResults>({ context: "", rows: {} });
+  const quoteCache = useRef<QuoteResults>({ context: "", rows: {} });
   const [saving, setSaving] = useState(false);
+  const quoteArtwork = useDebounced(printFileUrl.trim(), 350);
+  const quoteProductId = product && detail && !detail.importedParentId ? detail.id : null;
+  const quoteContext = JSON.stringify([quoteProductId, quoteArtwork, quoteAttempt]);
+  const selectedVariants = detail?.variants.filter((v) => chosen.has(v.sku)) ?? [];
+  const filteredVariants = detail?.variants.filter((v) => v.name.toLowerCase().includes(variantSearch.trim().toLowerCase())) ?? [];
+  const markupNum = Number(markup);
+  const validMarkup = markup.trim() !== "" && Number.isFinite(markupNum) && markupNum >= 0 && markupNum <= 1000;
+  const activeQuotes = quoteResults.context === quoteContext && printFileUrl.trim() === quoteArtwork ? quoteResults.rows : {};
+  const estimateDestination = selectedVariants.map((variant) => activeQuotes[variant.sku]?.quote?.destination).find(Boolean);
 
   useEffect(() => {
     publicCategoryService
@@ -392,50 +419,104 @@ function ImportDrawer({
       setDetail(null);
       return;
     }
+    let active = true;
+    setDetail(null);
+    setChosen(new Set());
+    setVariantSearch("");
+    setPrintFileUrl("");
+    setPriceOverrides({});
+    setQuoteAttempt(0);
+    setStatus("DRAFT");
     setLoading(true);
     setError(null);
     scalablePressService
       .product(product.id)
       .then((r) => {
         const d = r.data.data;
-        if (!d) return;
+        if (!d || !active) return;
         setDetail(d);
         setName(d.name);
         setBrand(d.brand ?? "");
-        setPrintFileUrl("");
-        setChosen(new Set(d.variants.slice(0, 40).map((v) => v.sku)));
+        if (d.variants.length === 1) setChosen(new Set([d.variants[0].sku]));
       })
-      .catch((err) => setError(getApiErrorMessage(err, "Couldn't load product variants")))
-      .finally(() => setLoading(false));
+      .catch((err) => { if (active) setError(getApiErrorMessage(err, "Couldn't load product variants")); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, [product]);
 
   useEffect(() => {
     if (!subcategoryId && subcategories.length) setSubcategoryId(subcategories[0].id);
   }, [subcategoryId, subcategories]);
 
+  useEffect(() => {
+    if (!quoteProductId || !chosen.size) return;
+    if (quoteCache.current.context !== quoteContext) quoteCache.current = { context: quoteContext, rows: {} };
+    const cached = quoteCache.current;
+    const pending = Array.from(chosen).filter((sku) => !cached.rows[sku]);
+    const controller = new AbortController();
+
+    async function fetchQuotes(id: string) {
+      for (let start = 0; start < pending.length && !controller.signal.aborted; start += QUOTE_CONCURRENCY) {
+        await Promise.all(pending.slice(start, start + QUOTE_CONCURRENCY).map(async (sku) => {
+          let result: QuoteResult;
+          try {
+            const quote = (await scalablePressService.quoteVariant(id, { sku, printFileUrl: quoteArtwork || undefined }, controller.signal)).data.data;
+            result = quote ? { quote } : { error: "Scalable Press returned no quote" };
+          } catch (err) {
+            result = { error: getApiErrorMessage(err, "Couldn't quote this variant") };
+          }
+          if (controller.signal.aborted) return;
+          cached.rows[sku] = result;
+          setQuoteResults({ context: quoteContext, rows: { ...cached.rows } });
+        }));
+      }
+    }
+
+    void fetchQuotes(quoteProductId);
+    return () => controller.abort();
+  }, [chosen, quoteArtwork, quoteContext, quoteProductId]);
+
+  const earliestExpiry = Math.min(...selectedVariants.map((v) => activeQuotes[v.sku]?.quote?.expiresAt ?? Infinity));
+  useEffect(() => {
+    if (!Number.isFinite(earliestExpiry)) return;
+    const refresh = window.setTimeout(() => setQuoteAttempt((n) => n + 1), Math.max(0, earliestExpiry - Date.now() - 5000));
+    return () => window.clearTimeout(refresh);
+  }, [earliestExpiry]);
+
+  const pricesForImport = selectedVariants.flatMap((variant): ScalablePressQuotedPrice[] => {
+    const quote = activeQuotes[variant.sku]?.quote;
+    if (!quote) return [];
+    const override = priceOverrides[variant.sku]?.trim();
+    const sellingPrice = override ? Number(override) : undefined;
+    if (sellingPrice !== undefined && (!Number.isFinite(sellingPrice) || sellingPrice < 0.01 || sellingPrice > 9_999_999_999.99)) return [];
+    return [{ sku: variant.sku, total: quote.total, expiresAt: quote.expiresAt, proof: quote.proof, sellingPrice }];
+  });
+  const readyToImport = chosen.size > 0 && chosen.size <= MAX_IMPORT_VARIANTS && pricesForImport.length === chosen.size && validMarkup;
+
   const toggle = (sku: string) => {
     setChosen((prev) => {
       const next = new Set(prev);
       if (next.has(sku)) next.delete(sku);
-      else next.add(sku);
+      else if (next.size < MAX_IMPORT_VARIANTS) next.add(sku);
       return next;
     });
   };
 
   const submit = async () => {
-    if (!detail) return;
+    if (!detail || !readyToImport || !subcategoryId || pricesForImport.some((p) => p.expiresAt <= Date.now())) return;
     setSaving(true);
     setError(null);
     try {
       const res = (
         await scalablePressService.importProduct(detail.id, {
           subcategoryId,
-          markupPercent: Number(markup) || 0,
+          markupPercent: Math.round(markupNum * 100) / 100,
           status,
           skus: Array.from(chosen),
           name: name.trim() || undefined,
           brand: brand.trim() || undefined,
           printFileUrl: printFileUrl.trim() || undefined,
+          quotedPrices: pricesForImport,
         })
       ).data.data;
       toast(res ? `Imported ${res.name} (${res.variants} variants)` : "Imported");
@@ -465,7 +546,7 @@ function ImportDrawer({
             <button type="button" className="btn btn-secondary" onClick={onClose}>
               Cancel
             </button>
-            <button type="button" className="btn btn-primary" disabled={saving || !chosen.size || !subcategoryId} onClick={submit}>
+            <button type="button" className="btn btn-primary" disabled={saving || !readyToImport || !subcategoryId} onClick={submit}>
               {saving ? "Importing…" : `Import ${chosen.size} variant${chosen.size === 1 ? "" : "s"}`}
             </button>
           </>
@@ -558,8 +639,8 @@ function ImportDrawer({
                     </select>
                   </div>
                   <div className="fld">
-                    <label>Markup %</label>
-                    <input className="inp" type="number" min="0" max="1000" value={markup} onChange={(e) => setMarkup(e.target.value)} />
+                    <label htmlFor="sp-quote-markup">Markup on supplier total (%)</label>
+                    <input className="inp" id="sp-quote-markup" type="number" min="0" max="1000" step="0.01" value={markup} onChange={(e) => setMarkup(e.target.value)} />
                   </div>
                 </div>
                 <div className="row2">
@@ -588,14 +669,110 @@ function ImportDrawer({
             </div>
           ) : null}
 
+          {!detail.importedParentId ? (
+            <div className="d-sec">
+              <h3>Quantity-one pricing</h3>
+              <p className="sub">
+                Estimates use front DTG and Standard shipping to the company address
+                {estimateDestination ? ` in ${estimateDestination.city}, ${estimateDestination.state} ${estimateDestination.zip}` : ""}.
+                {" "}Shipping and tax vary by the customer’s delivery address. A sample print is used when no print file is supplied.
+              </p>
+              {!selectedVariants.length ? <p className="sub">Select a variant to fetch its supplier quote automatically.</p> : (
+                <>
+                  {selectedVariants.some((v) => activeQuotes[v.sku]?.error) ? (
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => setQuoteAttempt((n) => n + 1)}>
+                      Retry quotes
+                    </button>
+                  ) : null}
+                  <div className="twrap" aria-live="polite">
+                    <table>
+                      <thead>
+                        <tr>
+                          <th>Variant</th>
+                          <th>Estimated supplier cost</th>
+                          <th>Selling price</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {selectedVariants.map((variant) => {
+                          const result = activeQuotes[variant.sku];
+                          const quote = result?.quote;
+                          const display = (value: number) => money(value, detail.currency);
+                          const suggested = quote && validMarkup ? priceWithMarkup(quote.total, markupNum).toFixed(2) : "";
+                          const override = Number(priceOverrides[variant.sku]);
+                          const belowEstimate = quote && override >= 0.01 && Math.round(override * 100) < Math.round(quote.total * 100);
+                          const warningId = `scalable-press-price-warning-${encodeURIComponent(variant.sku)}`;
+                          return (
+                            <tr key={variant.sku}>
+                              <td data-label="Variant" style={{ whiteSpace: "normal" }}>{variant.name}</td>
+                              {quote ? (
+                                <>
+                                  <td data-label="Estimated supplier cost" style={{ whiteSpace: "normal" }}>
+                                    <strong>{display(quote.total)}</strong>
+                                    <div className="sub">
+                                      {quote.blank !== null && quote.printing !== null
+                                        ? `${display(quote.blank)} blank + ${display(quote.printing)} print`
+                                        : `${display(quote.subtotal)} printed`}
+                                    </div>
+                                    <div className="sub">{display(quote.shipping)} estimated shipping · {display(quote.fees)} fees · {display(quote.tax)} estimated tax</div>
+                                    <div className="sub">{quote.mode === "test" ? "Test quote" : "Live quote"}</div>
+                                  </td>
+                                  <td data-label="Selling price">
+                                    <input
+                                      type="number"
+                                      className="inp"
+                                      aria-label={`Selling price for ${variant.name}`}
+                                      aria-describedby={belowEstimate ? warningId : undefined}
+                                      min="0.01"
+                                      max="9999999999.99"
+                                      step="0.01"
+                                      value={priceOverrides[variant.sku] ?? suggested}
+                                      placeholder={suggested || "Enter markup"}
+                                      onChange={(e) => setPriceOverrides((prev) => ({ ...prev, [variant.sku]: e.target.value }))}
+                                      onBlur={(e) => {
+                                        if (e.target.value !== "") return;
+                                        setPriceOverrides((prev) => {
+                                          const next = { ...prev };
+                                          delete next[variant.sku];
+                                          return next;
+                                        });
+                                      }}
+                                    />
+                                    {belowEstimate ? <div id={warningId} className="err-text">Below estimated supplier cost.</div> : null}
+                                  </td>
+                                </>
+                              ) : (
+                                <td colSpan={2} className={result?.error ? "err-text" : "sub"}>
+                                  {result?.error ?? "Fetching supplier quote…"}
+                                </td>
+                              )}
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
+            </div>
+          ) : null}
+
           <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
             <strong>Variants ({detail.variants.length})</strong>
             {!detail.importedParentId && detail.variants.length ? (
               <div className="actions">
+                <input
+                  type="search"
+                  aria-label="Search variants"
+                  placeholder="Search color or size…"
+                  className="inp"
+                  value={variantSearch}
+                  onChange={(e) => setVariantSearch(e.target.value)}
+                />
                 <button
                   type="button"
                   className="btn btn-secondary btn-sm"
-                  onClick={() => setChosen(new Set(detail.variants.slice(0, 100).map((v) => v.sku)))}
+                  onClick={() => setChosen(new Set(filteredVariants.slice(0, MAX_IMPORT_VARIANTS).map((v) => v.sku)))}
                 >
                   Select up to 100
                 </button>
@@ -615,11 +792,11 @@ function ImportDrawer({
                 </tr>
               </thead>
               <tbody>
-                {detail.variants.slice(0, 150).map((v) => (
+                {filteredVariants.slice(0, 150).map((v) => (
                   <tr key={v.sku}>
                     {!detail.importedParentId ? (
                       <td>
-                        <input type="checkbox" checked={chosen.has(v.sku)} onChange={() => toggle(v.sku)} />
+                        <input type="checkbox" aria-label={`Select ${v.name}`} checked={chosen.has(v.sku)} onChange={() => toggle(v.sku)} />
                       </td>
                     ) : null}
                     <td>{v.name}</td>

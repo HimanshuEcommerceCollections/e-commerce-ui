@@ -9,6 +9,7 @@ import type {
   ScalablePressProductDetail,
   ScalablePressShipMethod,
   ScalablePressStatus,
+  ScalablePressUnitQuote,
 } from "@/types/api/scalablepress.types";
 
 const BASE = "/api/admin/vendors/scalablepress";
@@ -19,6 +20,8 @@ const scalablePressService = {
   catalog: (params: { search?: string; category?: string; show?: ScalablePressCatalogShow } = {}) =>
     api.get<ApiResponse<ScalablePressCatalog>>(`${BASE}/catalog`, { params }),
   product: (id: string) => api.get<ApiResponse<ScalablePressProductDetail>>(`${BASE}/catalog/${encodeURIComponent(id)}`),
+  quoteVariant: (id: string, body: { sku: string; printFileUrl?: string }, signal?: AbortSignal) =>
+    api.post<ApiResponse<ScalablePressUnitQuote>>(`${BASE}/catalog/${encodeURIComponent(id)}/unit-quote`, body, { signal }),
   importProduct: (id: string, body: ScalablePressImportRequest) =>
     api.post<ApiResponse<{ parentId: string; name: string; variants: number }>>(`${BASE}/catalog/${encodeURIComponent(id)}/import`, body),
   links: () => api.get<ApiResponse<ScalablePressLink[]>>(`${BASE}/products`),
