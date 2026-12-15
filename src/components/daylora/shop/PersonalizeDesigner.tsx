@@ -1,5 +1,6 @@
 "use client";
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { getImageProps } from "next/image";
 import personalizeService from "@/services/public/personalize.service";
 import { getApiErrorMessage } from "@/lib/apiError";
 import type { DesignPlacement, DesignSummary, PersonalizeSpec, PrintArea } from "@/types/api/personalize.types";
@@ -35,6 +36,14 @@ const PREVIEW_SIZE = 1000;
 const TEXT_COLORS = ["#FFFFFF", "#111111", "#C8102E", "#12355B", "#16794C", "#F2A900"];
 
 const DEFAULT_PLACEMENT: DesignPlacement = { scale: 1, x: 0, y: 0, rotation: 0 };
+
+// Legacy Scalable Press photos display normally but lack the CORS headers
+// required to export a canvas. Optimize only the known supplier JPEGs.
+function mockupSource(src: string): string {
+  if (!/^https?:\/\/i1\.ooshirts\.com\/images\/lab_shirts\/[^/?#\\]+\.jpe?g$/i.test(src)) return src;
+  const https = src.replace(/^http:/i, "https:");
+  return getImageProps({ src: https, alt: "", width: 600, height: 600 }).props.src;
+}
 
 function loadImage(src: string, crossOrigin = true): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -137,7 +146,8 @@ export const PersonalizeDesigner = forwardRef<PersonalizeHandle, Props>(function
     let live = true;
     setMockup(null);
     if (!mockupSrc) return;
-    loadImage(mockupSrc)
+    const source = spec.vendor === "SCALABLE_PRESS" ? mockupSource(mockupSrc) : mockupSrc;
+    loadImage(source)
       .then((img) => live && (setMockup(img), setMockupExportable(true)))
       .catch(() =>
         // Without CORS headers it still shows on screen; only the uploaded preview leaves it out.
@@ -148,7 +158,7 @@ export const PersonalizeDesigner = forwardRef<PersonalizeHandle, Props>(function
     return () => {
       live = false;
     };
-  }, [mockupSrc]);
+  }, [mockupSrc, spec.vendor]);
 
   /** Canvas aspect: the mockup's, or the print area's when there is none. */
   const aspect = mockup ? mockup.naturalWidth / mockup.naturalHeight : spec.printWidth / spec.printHeight;
