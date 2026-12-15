@@ -833,7 +833,7 @@ function ImportDrawer({
           {detail.importedParentId ? (
             <div className="note" style={{ marginBottom: 16 }}>
               Already imported.{" "}
-              <Link className="link" href={`/admin/products/${detail.importedParentId}`}>
+              <Link className="link" href={`/admin/products?edit=${detail.importedParentId}`}>
                 Open in catalog
               </Link>
             </div>
@@ -1307,7 +1307,7 @@ function ProductsTab({ onChanged }: { onChanged: () => void }) {
               rows.map((r) => (
                 <tr key={r.id}>
                   <td>
-                    <Link className="link" href={`/admin/products/${r.parentId}`}>
+                    <Link className="link" href={`/admin/products?edit=${r.parentId}`}>
                       <strong>{r.name}</strong>
                     </Link>
                     <div className="sub">{r.code} · {PRINT_LABEL[r.printMethod ?? "dtg"]}{r.ink ? " · " + r.ink + " ink" : ""}</div>
