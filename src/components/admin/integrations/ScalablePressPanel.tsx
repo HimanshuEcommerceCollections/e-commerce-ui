@@ -17,6 +17,7 @@ import type {
   ScalablePressShipMethod,
   ScalablePressStatus,
   ScalablePressUnitQuote,
+  ScalablePressVariant,
 } from "@/types/api/scalablepress.types";
 import {
   Drawer,
@@ -48,7 +49,29 @@ const SUBMISSION_STATE: Record<string, [string, string]> = {
 type QuoteResult = { quote: ScalablePressUnitQuote; error?: never } | { error: string; quote?: never };
 type QuoteResults = { context: string; rows: Record<string, QuoteResult> };
 const MAX_IMPORT_VARIANTS = 100;
+const VARIANT_PAGE_SIZE = 20;
+const CATALOG_PAGE_SIZE = 100;
 const QUOTE_CONCURRENCY = 4;
+const VARIANT_SIZE_LABELS: Record<string, string> = {
+  xsml: "xs extra small",
+  sml: "s small",
+  med: "m medium",
+  lrg: "l large",
+  xlg: "xl extra large",
+  xxl: "2xl",
+  xxxl: "3xl",
+  xxxxl: "4xl",
+  xxxxxl: "5xl",
+};
+
+function VariantThumb({ variant }: { variant: ScalablePressVariant }) {
+  if (!variant.imageUrl) return <span className="sub">No photo</span>;
+  return (
+    <a href={variant.imageUrl} target="_blank" rel="noopener noreferrer" aria-label={`Open photo of ${variant.name}`} style={{ cursor: "zoom-in" }}>
+      <Thumb src={variant.imageUrl} />
+    </a>
+  );
+}
 
 function priceWithMarkup(costCents: number, markup: number) {
   const basisPoints = Math.round(markup * 100);
@@ -202,38 +225,139 @@ function ConnectionPanel({ status, error, isAdmin }: { status: ScalablePressStat
   );
 }
 
+type CatalogScan = {
+  checked: number;
+  candidates: number;
+  unverified: number;
+  unverifiedQuotes: number;
+  pendingQuotes: number;
+  matches: ScalablePressCatalogRow[];
+};
+
 function CatalogTab({ onImported }: { onImported: () => void }) {
   const [search, setSearch] = useState("");
   const [category, setCategory] = useState("");
   const [show, setShow] = useState<ScalablePressCatalogShow>("all");
+  const [inStockOnly, setInStockOnly] = useState(false);
+  const [verifiedQuotesOnly, setVerifiedQuotesOnly] = useState(false);
+  const checkStock = inStockOnly || verifiedQuotesOnly;
+  const [catalogLimit, setCatalogLimit] = useState(CATALOG_PAGE_SIZE);
+  const [scan, setScan] = useState<CatalogScan | null>(null);
+  const [retry, setRetry] = useState(0);
   const debounced = useDebounced(search, 250);
   const [data, setData] = useState<ScalablePressCatalog | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState<ScalablePressCatalogRow | null>(null);
 
-  const load = useCallback(async () => {
-    setError(null);
-    try {
-      const res = (
-        await scalablePressService.catalog({
-          search: debounced || undefined,
-          category: category || undefined,
-          show,
-        })
-      ).data.data;
-      setData(res);
-      if (!category && res?.selectedCategory) {
-        setCategory(res.selectedCategory);
-      }
-    } catch (err) {
-      setError(getApiErrorMessage(err, "Couldn't load the Scalable Press catalog"));
-      setData(null);
-    }
-  }, [debounced, category, show]);
-
   useEffect(() => {
-    load();
-  }, [load]);
+    setLoading(true);
+    setError(null);
+    setScan(null);
+    setCatalogLimit(CATALOG_PAGE_SIZE);
+    if (search !== debounced) return;
+
+    const controller = new AbortController();
+    const { signal } = controller;
+    const filters = { search: debounced || undefined, category: category || undefined, show };
+    const state: CatalogScan = { checked: 0, candidates: 0, unverified: 0, unverifiedQuotes: 0, pendingQuotes: 0, matches: [] };
+    let timer: number | undefined;
+    const publish = () => {
+      window.clearTimeout(timer);
+      timer = undefined;
+      if (!signal.aborted) setScan({ ...state, matches: state.matches.slice() });
+    };
+    // Publish a match immediately, coalescing progress-only updates on fast cache hits.
+    const update = () => {
+      if (!signal.aborted && timer === undefined) timer = window.setTimeout(publish, 120);
+    };
+    const accept = (row: ScalablePressCatalogRow) => {
+      state.matches.push(row);
+      publish();
+    };
+
+    // Keep the stock stream moving while at most four styles are being quoted.
+    const seen = new Set<string>();
+    const queue: ScalablePressCatalogRow[] = [];
+    const running = new Set<Promise<void>>();
+    const verify = async (row: ScalablePressCatalogRow) => {
+      try {
+        const result = (await scalablePressService.importReadiness(row.id, signal)).data.data;
+        if (signal.aborted) return;
+        if (result?.status === "ready") accept({ ...row, verifiedVariant: result });
+        if (!result || result.status === "unverified") state.unverifiedQuotes++;
+      } catch {
+        if (!signal.aborted) state.unverifiedQuotes++;
+      } finally {
+        state.pendingQuotes--;
+        update();
+      }
+    };
+    const pump = () => {
+      while (!signal.aborted && queue.length && running.size < QUOTE_CONCURRENCY) {
+        const task = verify(queue.shift()!).finally(() => {
+          running.delete(task);
+          pump();
+        });
+        running.add(task);
+      }
+    };
+    const stocked = (row: ScalablePressCatalogRow) => {
+      if (signal.aborted || seen.has(row.id)) return;
+      seen.add(row.id);
+      if (!verifiedQuotesOnly) return accept(row);
+      state.pendingQuotes++;
+      queue.push(row);
+      pump();
+    };
+
+    async function loadCatalog() {
+      if (!checkStock) {
+        const response = await scalablePressService.catalog(filters, signal);
+        if (!signal.aborted) setData(response.data.data);
+        return;
+      }
+      let offset = 0;
+      while (!signal.aborted) {
+        const previousFailures = state.unverified;
+        const page = await scalablePressService.stockPage({ ...filters, stockOffset: offset }, signal, (event) => {
+          state.checked = event.checked;
+          state.candidates = event.candidates;
+          state.unverified = previousFailures + event.unverified;
+          if (event.product) stocked(event.product);
+          update();
+        });
+        if (signal.aborted) return;
+        const { end, candidates, nextOffset, unverified } = page.stockScan;
+        state.checked = end;
+        state.candidates = candidates;
+        state.unverified = previousFailures + unverified;
+        page.products.forEach(stocked);
+        setData(page);
+        publish();
+        if (nextOffset === null) break;
+        if (nextOffset <= offset) throw new Error("Catalog scan stopped advancing.");
+        offset = nextOffset;
+      }
+    }
+
+    loadCatalog().catch((err) => {
+      if (!signal.aborted) setError(getApiErrorMessage(err, "Couldn't load Scalable Press catalog"));
+    }).finally(async () => {
+      // Finish queued quotes even if a later stock page failed. Earlier matches stay usable.
+      while (!signal.aborted && running.size) await Promise.race(running);
+      if (signal.aborted) return;
+      if (checkStock) publish();
+      setLoading(false);
+    });
+    return () => {
+      controller.abort();
+      window.clearTimeout(timer);
+    };
+  }, [search, debounced, category, show, checkStock, verifiedQuotesOnly, retry]);
+
+  const products = checkStock ? scan?.matches ?? [] : loading || error ? [] : data?.products ?? [];
+  const canRetry = !loading && (error || scan?.unverified || scan?.unverifiedQuotes);
 
   return (
     <>
@@ -253,7 +377,7 @@ function CatalogTab({ onImported }: { onImported: () => void }) {
           value={category || data?.selectedCategory || ""}
           onChange={(e) => setCategory(e.target.value)}
         >
-          {(data?.categories ?? []).map((c) => (
+          {(data?.categories ?? []).filter((c, index, all) => all.findIndex((item) => item.id === c.id) === index).map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
             </option>
@@ -273,7 +397,32 @@ function CatalogTab({ onImported }: { onImported: () => void }) {
             </button>
           ))}
         </div>
+        <label className="sub">
+          <input type="checkbox" checked={checkStock} disabled={verifiedQuotesOnly} onChange={(e) => setInStockOnly(e.target.checked)} />{" "}
+          In stock only
+        </label>
+        <label className="sub">
+          <input type="checkbox" checked={verifiedQuotesOnly} onChange={(e) => setVerifiedQuotesOnly(e.target.checked)} />{" "}
+          Front DTG quote passed
+        </label>
       </div>
+      {checkStock || error ? (
+        <div className="pad">
+          {checkStock ? (
+            <div role="status" className="sub">
+              <strong>{products.length} {products.length === 1 ? "product" : "products"} {verifiedQuotesOnly ? "with a verified front DTG quote" : "in stock"}</strong>
+              {scan?.candidates ? ` · Stock checked for ${scan.checked} of ${scan.candidates}` : ""}
+              {scan?.pendingQuotes ? ` · ${scan.pendingQuotes} ${scan.pendingQuotes === 1 ? "quote" : "quotes"} pending` : ""}
+              {loading ? " · Checking…" : error ? " · Scan interrupted" : " · Scan complete"}
+            </div>
+          ) : null}
+          {verifiedQuotesOnly ? <div className="sub">Each style has at least one in-stock variant that passed a sample quote.</div> : null}
+          {error ? <p className="err-text">{error}</p> : null}
+          {scan?.unverified ? <p className="err-text">Couldn&apos;t verify stock for {scan.unverified} products.</p> : null}
+          {scan?.unverifiedQuotes ? <p className="err-text">Couldn&apos;t verify a front DTG quote for {scan.unverifiedQuotes} stocked styles.</p> : null}
+          {canRetry ? <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRetry((n) => n + 1)}>Retry checks</button> : null}
+        </div>
+      ) : null}
 
       <div className="twrap">
         <table>
@@ -287,25 +436,27 @@ function CatalogTab({ onImported }: { onImported: () => void }) {
             </tr>
           </thead>
           <tbody>
-            {!data && !error ? (
+            {!products.length && loading ? (
               <tr className="loading-row">
-                <td colSpan={5}>Loading Scalable Press catalog…</td>
+                <td colSpan={5}>{checkStock ? "Looking for the first match…" : "Loading Scalable Press catalog…"}</td>
               </tr>
-            ) : error ? (
+            ) : !products.length && error ? null : !products.length ? (
               <tr className="empty-row">
                 <td colSpan={5}>
-                  <span className="err-text">{error}</span>
+                  {scan?.candidates
+                    ? verifiedQuotesOnly ? "No stocked variants passed a front DTG quote in the range checked." : "No in-stock products found in the range checked."
+                    : "No products match these filters."}
                 </td>
               </tr>
-            ) : data!.products.length === 0 ? (
-              <tr className="empty-row">
-                <td colSpan={5}>No products match these filters.</td>
-              </tr>
             ) : (
-              data!.products.slice(0, 100).map((p) => (
+              products.slice(0, catalogLimit).map((p) => (
                 <tr key={p.id} className="click" tabIndex={0} onClick={() => setSelected(p)} onKeyDown={(e) => e.key === "Enter" && setSelected(p)}>
                   <td>
                     <strong>{p.name}</strong>
+                    {p.inStockVariants === undefined ? null : <div className="sub">{p.inStockVariants} in-stock variants</div>}
+                    {p.verifiedVariant ? (
+                      <div className="sub">Front DTG quote passed · {p.verifiedVariant.variant.color} / {p.verifiedVariant.variant.size}</div>
+                    ) : null}
                   </td>
                   <td className="sub">{p.style ?? "—"}</td>
                   <td>
@@ -341,16 +492,21 @@ function CatalogTab({ onImported }: { onImported: () => void }) {
         </table>
       </div>
 
-      {data && data.products.length > 100 ? (
-        <div className="pad sub">Showing first 100 of {data.products.length} products. Use search to narrow results.</div>
+      {products.length > catalogLimit ? (
+        <div className="pad actions">
+          <button type="button" className="btn btn-secondary btn-sm" onClick={() => setCatalogLimit((limit) => limit + CATALOG_PAGE_SIZE)}>
+            Show more products
+          </button>
+          <span className="sub">Showing {catalogLimit} of {products.length}</span>
+        </div>
       ) : null}
 
       <ImportDrawer
         product={selected}
+        initialInStockOnly={checkStock}
         onClose={() => setSelected(null)}
         onImported={() => {
           setSelected(null);
-          load();
           onImported();
         }}
       />
@@ -360,10 +516,12 @@ function CatalogTab({ onImported }: { onImported: () => void }) {
 
 function ImportDrawer({
   product,
+  initialInStockOnly,
   onClose,
   onImported,
 }: {
   product: ScalablePressCatalogRow | null;
+  initialInStockOnly: boolean;
   onClose: () => void;
   onImported: () => void;
 }) {
@@ -377,8 +535,12 @@ function ImportDrawer({
   const [name, setName] = useState("");
   const [brand, setBrand] = useState("");
   const [printFileUrl, setPrintFileUrl] = useState("");
-  const [chosen, setChosen] = useState<Set<string>>(new Set());
+  const [requestedSkus, setRequestedSkus] = useState<Set<string>>(new Set());
   const [variantSearch, setVariantSearch] = useState("");
+  const [previewColor, setPreviewColor] = useState("");
+  const [photoState, setPhotoState] = useState<Record<string, "loaded" | "failed">>({});
+  const [variantLimit, setVariantLimit] = useState(VARIANT_PAGE_SIZE);
+  const [variantInStockOnly, setVariantInStockOnly] = useState(false);
   const [priceOverrides, setPriceOverrides] = useState<Record<string, string>>({});
   const [quoteAttempt, setQuoteAttempt] = useState(0);
   const [quoteResults, setQuoteResults] = useState<QuoteResults>({ context: "", rows: {} });
@@ -387,11 +549,45 @@ function ImportDrawer({
   const quoteArtwork = useDebounced(printFileUrl.trim(), 350);
   const quoteProductId = product && detail && !detail.importedParentId ? detail.id : null;
   const quoteContext = JSON.stringify([quoteProductId, quoteArtwork, quoteAttempt]);
-  const selectedVariants = detail?.variants.filter((v) => chosen.has(v.sku)) ?? [];
-  const filteredVariants = detail?.variants.filter((v) => v.name.toLowerCase().includes(variantSearch.trim().toLowerCase())) ?? [];
+  const variantTerms = variantSearch.toLowerCase().split(/[\s/(),-]+/).filter(Boolean);
+  const matchesVariant = (variant: ScalablePressVariant) => {
+    const size = variant.size.toLowerCase();
+    const label = `${variant.name.toLowerCase()} ${VARIANT_SIZE_LABELS[size] ?? ""}`;
+    return variantTerms.every((term) => label.includes(term));
+  };
+  const variants = (detail?.variants ?? []).map((v) =>
+    v.imageUrl && photoState[v.imageUrl] === "failed" ? { ...v, imageUrl: null } : v
+  );
+  const inStockVariants = variants.filter((v) => (v.supplierStock ?? 0) > 0);
+  const matchingVariants = variants.filter(matchesVariant);
+  const filteredVariants = variantInStockOnly ? matchingVariants.filter((v) => (v.supplierStock ?? 0) > 0) : matchingVariants;
+  const setVariantStockFilter = (checked: boolean) => {
+    setVariantInStockOnly(checked);
+    setVariantLimit(VARIANT_PAGE_SIZE);
+    if (checked) setRequestedSkus((current) => new Set(inStockVariants.filter((v) => current.has(v.sku)).map((v) => v.sku)));
+  };
   const markupNum = Number(markup);
   const validMarkup = markup.trim() !== "" && Number.isFinite(markupNum) && markupNum >= 0 && markupNum <= 1000;
   const activeQuotes = quoteResults.context === quoteContext && printFileUrl.trim() === quoteArtwork ? quoteResults.rows : {};
+  const requestedVariants = variants.filter((v) => v.imageUrl && requestedSkus.has(v.sku));
+  const selectedVariants = requestedVariants.filter((v) => !activeQuotes[v.sku]?.error);
+  const selectedSkus = new Set(selectedVariants.map((v) => v.sku));
+  const selectionFull = selectedSkus.size >= MAX_IMPORT_VARIANTS;
+  const reviewVariants = variantInStockOnly ? inStockVariants : variants;
+  const colorPhotos = Array.from(new Map(reviewVariants.filter((v) => v.imageUrl).map((v) => [v.color, v.imageUrl!])).entries());
+  const preview = colorPhotos.find(([color]) => color === previewColor) ?? colorPhotos[0];
+  const previewVariants = reviewVariants.filter((v) => v.color === preview?.[0] && v.imageUrl);
+  const previewSelected = previewVariants.filter((v) => selectedSkus.has(v.sku)).length;
+  const missingPhotos = reviewVariants.filter((v) => !v.imageUrl).length;
+  const selectedPhotos = new Set(selectedVariants.map((v) => v.imageUrl));
+  const pendingPhotos = selectedVariants.some((v) => v.imageUrl && !photoState[v.imageUrl]);
+  const selectableSizes = previewVariants.filter((v) => (v.supplierStock ?? 0) > 0 && !activeQuotes[v.sku]?.error);
+  const remainingVariants = filteredVariants.length - variantLimit;
+  const selectableStock = filteredVariants.filter((v) =>
+    v.imageUrl && (v.supplierStock ?? 0) > 0 && !selectedSkus.has(v.sku) && !activeQuotes[v.sku]?.error
+  );
+  const failedQuotes = requestedVariants.length - selectedVariants.length;
+  const visibleQuotes = requestedVariants.filter(matchesVariant);
   const estimateDestination = selectedVariants.map((variant) => activeQuotes[variant.sku]?.quote?.destination).find(Boolean);
 
   useEffect(() => {
@@ -420,11 +616,17 @@ function ImportDrawer({
     }
     let active = true;
     setDetail(null);
-    setChosen(new Set());
+    setRequestedSkus(new Set());
     setVariantSearch("");
+    setPreviewColor("");
+    setPhotoState({});
+    setVariantLimit(VARIANT_PAGE_SIZE);
+    setVariantInStockOnly(initialInStockOnly);
     setPrintFileUrl("");
     setPriceOverrides({});
     setQuoteAttempt(0);
+    quoteCache.current = { context: "", rows: {} };
+    setQuoteResults(quoteCache.current);
     setStatus("DRAFT");
     setLoading(true);
     setError(null);
@@ -436,22 +638,38 @@ function ImportDrawer({
         setDetail(d);
         setName(d.name);
         setBrand(d.brand ?? "");
-        if (d.variants.length === 1) setChosen(new Set([d.variants[0].sku]));
+        if (d.importedParentId) return;
+        setVariantInStockOnly(d.stockChecked);
+        const stocked = d.variants.filter((v) => v.imageUrl && (v.supplierStock ?? 0) > 0);
+        const initialSkus = new Set<string>();
+        const verifiedQuote = product.verifiedVariant?.quote;
+        if (verifiedQuote && stocked.some((v) => v.sku === verifiedQuote.sku)) {
+          initialSkus.add(verifiedQuote.sku);
+          if (verifiedQuote.expiresAt > Date.now() + 5000) {
+            quoteCache.current = { context: JSON.stringify([d.id, "", 0]), rows: { [verifiedQuote.sku]: { quote: verifiedQuote } } };
+            setQuoteResults(quoteCache.current);
+          }
+        }
+        for (const { sku } of stocked) {
+          if (initialSkus.size === MAX_IMPORT_VARIANTS) break;
+          initialSkus.add(sku);
+        }
+        setRequestedSkus(initialSkus);
       })
       .catch((err) => { if (active) setError(getApiErrorMessage(err, "Couldn't load product variants")); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [product]);
+  }, [product, initialInStockOnly]);
 
   useEffect(() => {
     if (!subcategoryId && subcategories.length) setSubcategoryId(subcategories[0].id);
   }, [subcategoryId, subcategories]);
 
   useEffect(() => {
-    if (!quoteProductId || !chosen.size) return;
+    if (!quoteProductId || !requestedSkus.size) return;
     if (quoteCache.current.context !== quoteContext) quoteCache.current = { context: quoteContext, rows: {} };
     const cached = quoteCache.current;
-    const pending = Array.from(chosen).filter((sku) => !cached.rows[sku]);
+    const pending = Array.from(requestedSkus).filter((sku) => !cached.rows[sku]);
     const controller = new AbortController();
 
     async function fetchQuotes(id: string) {
@@ -464,7 +682,7 @@ function ImportDrawer({
           } catch (err) {
             result = { error: getApiErrorMessage(err, "Couldn't quote this variant") };
           }
-          if (controller.signal.aborted) return;
+          if (controller.signal.aborted || quoteCache.current !== cached) return;
           cached.rows[sku] = result;
           setQuoteResults({ context: quoteContext, rows: { ...cached.rows } });
         }));
@@ -473,7 +691,21 @@ function ImportDrawer({
 
     void fetchQuotes(quoteProductId);
     return () => controller.abort();
-  }, [chosen, quoteArtwork, quoteContext, quoteProductId]);
+  }, [requestedSkus, quoteArtwork, quoteContext, quoteProductId]);
+
+  const resetFailedQuotes = (skus: Iterable<string>) => {
+    const rows = { ...activeQuotes };
+    for (const sku of Array.from(skus)) {
+      if (rows[sku]?.error) delete rows[sku];
+    }
+    quoteCache.current = { context: quoteContext, rows };
+    setQuoteResults(quoteCache.current);
+  };
+
+  const retryFailedQuotes = () => {
+    resetFailedQuotes(requestedSkus);
+    setRequestedSkus(new Set(requestedSkus));
+  };
 
   const earliestExpiry = Math.min(...selectedVariants.map((v) => activeQuotes[v.sku]?.quote?.expiresAt ?? Infinity));
   useEffect(() => {
@@ -490,15 +722,31 @@ function ImportDrawer({
     if (sellingPrice !== undefined && (!Number.isFinite(sellingPrice) || sellingPrice < 0.01 || sellingPrice > 9_999_999_999.99)) return [];
     return [{ sku: variant.sku, total: quote.total, shipping: quote.shipping, expiresAt: quote.expiresAt, proof: quote.pricingProof, sellingPrice }];
   });
-  const readyToImport = chosen.size > 0 && chosen.size <= MAX_IMPORT_VARIANTS && pricesForImport.length === chosen.size && validMarkup;
+  const readyToImport = !pendingPhotos && selectedSkus.size > 0 && selectedSkus.size <= MAX_IMPORT_VARIANTS && pricesForImport.length === selectedSkus.size && validMarkup;
 
-  const toggle = (sku: string) => {
-    setChosen((prev) => {
-      const next = new Set(prev);
-      if (next.has(sku)) next.delete(sku);
-      else if (next.size < MAX_IMPORT_VARIANTS) next.add(sku);
-      return next;
-    });
+  const addVariants = (toAdd: ScalablePressVariant[]) => {
+    const next = new Set(selectedSkus);
+    for (const { sku } of toAdd) {
+      if (next.size >= MAX_IMPORT_VARIANTS) break;
+      next.add(sku);
+    }
+    // Retain failed rows for retry only while there is room for them.
+    for (const { sku } of requestedVariants) {
+      if (next.size >= MAX_IMPORT_VARIANTS) break;
+      if (activeQuotes[sku]?.error) next.add(sku);
+    }
+    setRequestedSkus(next);
+  };
+
+  const toggle = (variant: ScalablePressVariant) => {
+    if (!selectedSkus.has(variant.sku)) {
+      if (activeQuotes[variant.sku]?.error) resetFailedQuotes([variant.sku]);
+      addVariants([variant]);
+      return;
+    }
+    const next = new Set(requestedSkus);
+    next.delete(variant.sku);
+    setRequestedSkus(next);
   };
 
   const submit = async () => {
@@ -511,7 +759,7 @@ function ImportDrawer({
           subcategoryId,
           markupPercent: Math.round(markupNum * 100) / 100,
           status,
-          skus: Array.from(chosen),
+          skus: Array.from(selectedSkus),
           name: name.trim() || undefined,
           brand: brand.trim() || undefined,
           printFileUrl: printFileUrl.trim() || undefined,
@@ -546,7 +794,7 @@ function ImportDrawer({
               Cancel
             </button>
             <button type="button" className="btn btn-primary" disabled={saving || !readyToImport || !subcategoryId} onClick={submit}>
-              {saving ? "Importing…" : `Import ${chosen.size} variant${chosen.size === 1 ? "" : "s"}`}
+              {saving ? "Importing…" : `Import ${selectedSkus.size} variant${selectedSkus.size === 1 ? "" : "s"}`}
             </button>
           </>
         ) : (
@@ -568,14 +816,50 @@ function ImportDrawer({
               </Link>
             </div>
           ) : null}
-          {detail.images.length ? (
-            <div className="d-sec">
-              <div style={{ display: "flex", gap: 8, overflowX: "auto" }}>
-                {detail.images.slice(0, 4).map((u) => (
-                  <Thumb key={u} src={u} />
-                ))}
+          {preview ? (
+            <section className="sp-photos" aria-label="Variant photos">
+              <a href={preview[1]} target="_blank" rel="noopener noreferrer" title="Open full-size photo">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={preview[1]} alt={`${detail.name} in ${preview[0]}`} />
+              </a>
+              <div>
+                <strong style={{ textTransform: "capitalize" }}>{preview[0]}</strong>
+                <div className="sub">
+                  {colorPhotos.length} {variantInStockOnly ? "in-stock " : ""}{colorPhotos.length === 1 ? "color" : "colors"} with photos
+                </div>
+                <div className="sp-colors">
+                  {colorPhotos.map(([color, url]) => (
+                    <button type="button" key={color} aria-label={`Preview ${color}`} title={color}
+                      aria-pressed={color === preview[0]} onClick={() => setPreviewColor(color)}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={url} alt="" loading={selectedPhotos.has(url) || preview[1] === url ? "eager" : "lazy"}
+                        onLoad={() => setPhotoState((s) => ({ ...s, [url]: "loaded" }))}
+                        onError={() => setPhotoState((s) => ({ ...s, [url]: "failed" }))} />
+                    </button>
+                  ))}
+                </div>
+                {!detail.importedParentId ? (
+                  <button type="button" className="btn btn-secondary btn-sm"
+                    disabled={saving || (!previewSelected && (selectionFull || !selectableSizes.length))}
+                    onClick={() => {
+                      if (previewSelected) {
+                        const next = new Set(requestedSkus);
+                        previewVariants.forEach(({ sku }) => next.delete(sku));
+                        setRequestedSkus(next);
+                      } else {
+                        addVariants(selectableSizes);
+                      }
+                    }}>
+                    {previewSelected ? `Deselect color (${previewSelected})` : "Select stocked sizes"}
+                  </button>
+                ) : null}
               </div>
-            </div>
+            </section>
+          ) : null}
+          {missingPhotos ? (
+            <p className="note">
+              {missingPhotos} {missingPhotos === 1 ? "variant" : "variants"} without a matching photo{detail.importedParentId ? "." : " excluded from import."}
+            </p>
           ) : null}
           {detail.brand || detail.style || detail.type ? (
             <div className="d-sec">
@@ -598,8 +882,8 @@ function ImportDrawer({
                     <dd>{detail.type}</dd>
                   </>
                 ) : null}
-                <dt>Available</dt>
-                <dd>{detail.available ? "Yes" : "No"}</dd>
+                <dt>Supplier listing</dt>
+                <dd>{detail.available ? "Available" : "Unavailable"}</dd>
               </dl>
             </div>
           ) : null}
@@ -668,6 +952,114 @@ function ImportDrawer({
             </div>
           ) : null}
 
+          <div className="d-sec" style={{ flexShrink: 0 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+              <strong>Variants ({variants.length}){detail.stockChecked ? ` · ${inStockVariants.length} in stock` : ""}</strong>
+              {!detail.importedParentId ? (
+                <span className="sub" role="status">{selectedSkus.size} selected · {pricesForImport.length} ready</span>
+              ) : null}
+            </div>
+            {variants.length ? (
+              <>
+                <input
+                  type="search"
+                  aria-label="Search variants"
+                  placeholder="Search color or size…"
+                  className="inp"
+                  style={{ margin: "12px 0" }}
+                  value={variantSearch}
+                  onChange={(e) => {
+                    setVariantSearch(e.target.value);
+                    setVariantLimit(VARIANT_PAGE_SIZE);
+                  }}
+                />
+                <div className="actions" style={{ alignItems: "center", marginBottom: 10 }}>
+                  <label className="sub">
+                    <input type="checkbox" checked={variantInStockOnly} disabled={!detail.stockChecked} onChange={(e) => setVariantStockFilter(e.target.checked)} />{" "}
+                    In-stock variants only
+                  </label>
+                  {!detail.importedParentId ? (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn-secondary btn-sm"
+                        disabled={selectionFull || !selectableStock.length}
+                        onClick={() => addVariants(selectableStock)}
+                      >
+                        {variantTerms.length ? "Select matching stock" : "Select in stock"}
+                      </button>
+                      <button type="button" className="btn btn-secondary btn-sm" disabled={!requestedSkus.size} onClick={() => setRequestedSkus(new Set())}>
+                        Deselect all
+                      </button>
+                    </>
+                  ) : null}
+                </div>
+              </>
+            ) : null}
+            {!detail.stockChecked ? <p className="sub">Supplier stock could not be verified.</p> : null}
+            {pendingPhotos ? <p className="sub">Checking selected photos…</p> : null}
+            {selectionFull ? <p className="sub">100 selected. Deselect a variant to choose another.</p> : null}
+            {failedQuotes ? <p className="err-text">{failedQuotes} excluded due to quote errors.</p> : null}
+            <div className="twrap" style={{ maxHeight: 315 }} key={JSON.stringify([variantInStockOnly, variantSearch])}>
+              <table aria-label="Product variants">
+                <thead>
+                  <tr>
+                    <th>Color / Size</th>
+                    <th className="num">Stock</th>
+                    <th className="num">Blank cost</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filteredVariants.slice(0, variantLimit).map((v) => (
+                    <tr key={v.sku}>
+                      <td data-label="" style={{ whiteSpace: "normal" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                          {!detail.importedParentId ? (
+                            <input
+                              type="checkbox"
+                              className="chk"
+                              aria-label={`Select ${v.name}`}
+                              checked={selectedSkus.has(v.sku)}
+                              id={`sp-select-${encodeURIComponent(v.sku)}`}
+                              disabled={!v.imageUrl || saving || (selectionFull && !selectedSkus.has(v.sku))}
+                              onChange={() => toggle(v)}
+                            />
+                          ) : null}
+                          <VariantThumb variant={v} />
+                          <label htmlFor={`sp-select-${encodeURIComponent(v.sku)}`}>
+                            {v.name}
+                            {activeQuotes[v.sku]?.error ? <span className="err-text" style={{ display: "block" }}>Quote failed</span> : null}
+                          </label>
+                        </div>
+                      </td>
+                      <td data-label="Stock" className="num">{typeof v.supplierStock === "number" ? v.supplierStock.toLocaleString() : "Unknown"}</td>
+                      <td data-label="Blank cost" className="num">{v.cost !== null ? money(v.cost) : "—"}</td>
+                    </tr>
+                  ))}
+                  {!filteredVariants.length ? (
+                    <tr className="empty-row">
+                      <td colSpan={3} style={{ whiteSpace: "normal" }}>
+                        {matchingVariants.length && variantInStockOnly
+                          ? "No in-stock matches. Turn off the stock filter to see other sizes."
+                          : "No variants match this search."}
+                      </td>
+                    </tr>
+                  ) : null}
+                </tbody>
+              </table>
+            </div>
+            {filteredVariants.length ? (
+              <div className="actions" style={{ marginTop: 10, alignItems: "center", justifyContent: "space-between" }}>
+                <span className="sub" role="status">Showing {Math.min(variantLimit, filteredVariants.length)} of {filteredVariants.length} variants</span>
+                {remainingVariants > 0 ? (
+                  <button type="button" className="btn btn-secondary btn-sm" onClick={() => setVariantLimit((limit) => limit + VARIANT_PAGE_SIZE)}>
+                    Show {Math.min(VARIANT_PAGE_SIZE, remainingVariants)} more variants
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+
           {!detail.importedParentId ? (
             <div className="d-sec">
               <h3>Quantity-one pricing</h3>
@@ -676,15 +1068,19 @@ function ImportDrawer({
                 {estimateDestination ? ` in ${estimateDestination.city}, ${estimateDestination.state} ${estimateDestination.zip}` : ""}.
                 {" "}Shipping and tax vary by the customer’s delivery address. A sample print is used when no print file is supplied.
               </p>
-              {!selectedVariants.length ? <p className="sub">Select a variant to fetch its supplier quote automatically.</p> : (
+              {!requestedVariants.length ? <p className="sub">Select a variant to fetch its supplier quote automatically.</p> : (
                 <>
                   <p className="sub">Margin with free shipping is estimated before payment fees and discounts.</p>
-                  {selectedVariants.some((v) => activeQuotes[v.sku]?.error) ? (
-                    <button type="button" className="btn btn-secondary btn-sm" onClick={() => setQuoteAttempt((n) => n + 1)}>
-                      Retry quotes
+                  <p className="sub" role="status">
+                    {pricesForImport.length} of {requestedVariants.length} variants ready.
+                    {failedQuotes ? ` ${failedQuotes} excluded due to quote errors.` : ""}
+                  </p>
+                  {failedQuotes ? (
+                    <button type="button" className="btn btn-secondary btn-sm" onClick={retryFailedQuotes}>
+                      Retry failed quotes
                     </button>
                   ) : null}
-                  <div className="twrap" aria-live="polite">
+                  <div className="twrap" style={{ maxHeight: 340 }}>
                     <table>
                       <thead>
                         <tr>
@@ -694,7 +1090,7 @@ function ImportDrawer({
                         </tr>
                       </thead>
                       <tbody>
-                        {selectedVariants.map((variant) => {
+                        {visibleQuotes.map((variant) => {
                           const result = activeQuotes[variant.sku];
                           const quote = result?.quote;
                           const display = (value: number) => money(value, detail.currency);
@@ -707,7 +1103,12 @@ function ImportDrawer({
                           const marginId = `scalable-press-margin-${encodeURIComponent(variant.sku)}`;
                           return (
                             <tr key={variant.sku}>
-                              <td data-label="Variant" style={{ whiteSpace: "normal" }}>{variant.name}</td>
+                              <td data-label="Variant" style={{ whiteSpace: "normal" }}>
+                                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                                  <VariantThumb variant={variant} />
+                                  {variant.name}
+                                </div>
+                              </td>
                               {quote ? (
                                 <>
                                   <td data-label="Estimated supplier cost" style={{ whiteSpace: "normal" }}>
@@ -721,7 +1122,7 @@ function ImportDrawer({
                                     <div className="sub">{display(pricingBaseCents / 100)} before shipping</div>
                                     <div className="sub">{quote.mode === "test" ? "Test quote" : "Live quote"}</div>
                                   </td>
-                                  <td data-label="Selling price">
+                                  <td data-label="Selling price" style={{ whiteSpace: "normal", width: "32%" }}>
                                     <input
                                       type="number"
                                       className="inp"
@@ -750,13 +1151,15 @@ function ImportDrawer({
                                   </td>
                                 </>
                               ) : (
-                                <td colSpan={2} className={result?.error ? "err-text" : "sub"}>
+                                <td colSpan={2} className={result?.error ? "err-text" : "sub"} style={{ whiteSpace: "normal" }}>
                                   {result?.error ?? "Fetching supplier quote…"}
+                                  {result?.error ? <div className="sub">Excluded from import</div> : null}
                                 </td>
                               )}
                             </tr>
                           );
                         })}
+                        {!visibleQuotes.length ? <tr className="empty-row"><td colSpan={3}>No quoted variants match this search.</td></tr> : null}
                       </tbody>
                     </table>
                   </div>
@@ -764,56 +1167,6 @@ function ImportDrawer({
               )}
             </div>
           ) : null}
-
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-            <strong>Variants ({detail.variants.length})</strong>
-            {!detail.importedParentId && detail.variants.length ? (
-              <div className="actions">
-                <input
-                  type="search"
-                  aria-label="Search variants"
-                  placeholder="Search color or size…"
-                  className="inp"
-                  value={variantSearch}
-                  onChange={(e) => setVariantSearch(e.target.value)}
-                />
-                <button
-                  type="button"
-                  className="btn btn-secondary btn-sm"
-                  onClick={() => setChosen(new Set(filteredVariants.slice(0, MAX_IMPORT_VARIANTS).map((v) => v.sku)))}
-                >
-                  Select up to 100
-                </button>
-                <button type="button" className="btn btn-secondary btn-sm" onClick={() => setChosen(new Set())}>
-                  Clear
-                </button>
-              </div>
-            ) : null}
-          </div>
-          <div className="twrap">
-            <table>
-              <thead>
-                <tr>
-                  {!detail.importedParentId ? <th></th> : null}
-                  <th>Color / Size</th>
-                  <th className="num">Blank cost</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredVariants.slice(0, 150).map((v) => (
-                  <tr key={v.sku}>
-                    {!detail.importedParentId ? (
-                      <td>
-                        <input type="checkbox" aria-label={`Select ${v.name}`} checked={chosen.has(v.sku)} onChange={() => toggle(v.sku)} />
-                      </td>
-                    ) : null}
-                    <td>{v.name}</td>
-                    <td className="num">{v.cost !== null ? money(v.cost) : "—"}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
         </>
       ) : null}
     </Drawer>

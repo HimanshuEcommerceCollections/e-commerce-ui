@@ -15,6 +15,14 @@ export interface ScalablePressStatus {
 
 export type ScalablePressCatalogShow = "all" | "imported" | "not-imported";
 
+export interface ScalablePressVerifiedVariant {
+  status: "ready";
+  variant: { color: string; size: string };
+  quote: ScalablePressUnitQuote;
+}
+
+export type ScalablePressImportReadiness = ScalablePressVerifiedVariant | { status: "unsupported" | "no-stock" | "unverified" };
+
 export interface ScalablePressCatalogRow {
   id: string;
   name: string;
@@ -22,6 +30,8 @@ export interface ScalablePressCatalogRow {
   categoryId: string;
   importedParentId: string | null;
   live: boolean;
+  inStockVariants?: number;
+  verifiedVariant?: ScalablePressVerifiedVariant;
 }
 
 export interface ScalablePressCatalog {
@@ -30,6 +40,14 @@ export interface ScalablePressCatalog {
   categories: Array<{ id: string; name: string; type: string | null }>;
   total: number;
   counts: { all: number; inCatalog: number; notImported: number };
+  stockScan?: {
+    offset: number;
+    end: number;
+    candidates: number;
+    previousOffset: number | null;
+    nextOffset: number | null;
+    unverified: number;
+  };
 }
 
 export interface ScalablePressVariant {
@@ -40,6 +58,8 @@ export interface ScalablePressVariant {
   size: string;
   name: string;
   imageUrl: string | null;
+  colorHex?: string | null;
+  supplierStock: number | null;
 }
 
 export interface ScalablePressProductDetail {
@@ -53,6 +73,7 @@ export interface ScalablePressProductDetail {
   currency: string;
   images: string[];
   available: boolean;
+  stockChecked: boolean;
   importedParentId: string | null;
   variants: ScalablePressVariant[];
 }
