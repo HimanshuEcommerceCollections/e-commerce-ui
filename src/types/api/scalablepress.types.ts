@@ -71,12 +71,14 @@ export interface ScalablePressImportRequest {
 export interface ScalablePressQuotedPrice {
   sku: string;
   total: number;
+  shipping?: number;
   expiresAt: number;
   proof: string;
   sellingPrice?: number;
 }
 
 export interface ScalablePressUnitQuote extends ScalablePressQuotedPrice {
+  pricingProof: string;
   quantity: 1;
   mode: "test" | "live";
   blank: number | null;
