@@ -334,6 +334,7 @@ export function DayloraProduct({ requested, initial, requestedColor, requestedSi
   }, [parentKey]);
   const personalizable = pzSpec?.enabled && pzSpec.parentProductId === parentKey ? pzSpec : null;
   const designUnavailable = !!personalizable?.requiresDesign && !personalizable.uploadsEnabled;
+  const localPreview = process.env.NODE_ENV === "development" && designUnavailable && personalizable?.vendor === "SCALABLE_PRESS";
   const clearCartError = useCallback(() => setCartError(null), []);
 
   /* ---- Not loaded / failed ---- */
@@ -880,7 +881,9 @@ export function DayloraProduct({ requested, initial, requestedColor, requestedSi
 
             {personalizable && (
               <div ref={designerBox}>
+                {localPreview && <p className="pz-note">Local preview only. Storage is off, so this design can’t be saved or added to your cart.</p>}
                 <PersonalizeDesigner
+                  previewOnly={localPreview}
                   key={`${personalizable.parentProductId}-${personalizable.mode}`}
                   ref={designerRef}
                   spec={personalizable}
