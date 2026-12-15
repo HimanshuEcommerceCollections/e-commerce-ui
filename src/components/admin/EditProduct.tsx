@@ -229,7 +229,7 @@ export default function EditProduct({ id, onClose, onSaved }: { id: string | nul
                 </select>
               </div>
             </div>
-            {p.scalablePress ? (
+            {p.scalablePress?.printLayout ? (
               <PersonalizationSettings
                 mode={personalization}
                 onChange={setPersonalization}

@@ -71,7 +71,11 @@ export interface ScalablePressVariant {
   supplierStock: number | null;
 }
 
+export type PrintMethod = "dtg" | "screenprint" | "poster";
+export type PrintChoice = { printMethod?: PrintMethod; ink?: "black" | "white" };
+
 export interface ScalablePressProductDetail {
+  printMethods?: PrintMethod[];
   id: string;
   name: string;
   description?: string;
@@ -89,7 +93,7 @@ export interface ScalablePressProductDetail {
   variants: ScalablePressVariant[];
 }
 
-export interface ScalablePressImportRequest {
+export interface ScalablePressImportRequest extends PrintChoice {
   subcategoryId: string;
   markupPercent: number;
   status: ProductStatus;
@@ -110,7 +114,8 @@ export interface ScalablePressQuotedPrice {
   sellingPrice?: number;
 }
 
-export interface ScalablePressUnitQuote extends ScalablePressQuotedPrice {
+export interface ScalablePressUnitQuote extends ScalablePressQuotedPrice, PrintChoice {
+  supplierDefault?: boolean;
   pricingProof: string;
   quantity: 1;
   mode: "test" | "live";
@@ -124,7 +129,7 @@ export interface ScalablePressUnitQuote extends ScalablePressQuotedPrice {
   referenceArtwork: boolean;
 }
 
-export interface ScalablePressLink {
+export interface ScalablePressLink extends PrintChoice {
   id: string;
   parentId: string;
   name: string;
@@ -140,13 +145,13 @@ export interface ScalablePressLink {
   customizable: boolean;
   personalization: ScalablePressPersonalization;
   uploadsEnabled: boolean;
-  printLayout: ScalablePressPrintLayout;
+  printLayout: ScalablePressPrintLayout | null;
   vendorSkus: string[];
   importedBy: string | null;
   createdAt: string;
 }
 
-export type ScalablePressShipMethod = "STANDARD" | "EXPEDITED" | "OVERNIGHT";
+export type ScalablePressShipMethod = "STANDARD" | "EXPEDITED" | "OVERNIGHT" | "SUPPLIER_DEFAULT";
 
 export interface ScalablePressOrderAttempt {
   id: string;

@@ -77,7 +77,7 @@ export interface AdminProductDetail extends AdminProductRow {
     personalization: ScalablePressPersonalization;
     hasDefault: boolean;
     uploadsEnabled: boolean;
-    printLayout: ScalablePressPrintLayout;
+    printLayout: ScalablePressPrintLayout | null;
   };
   shortDescription: string | null;
   description: string | null;

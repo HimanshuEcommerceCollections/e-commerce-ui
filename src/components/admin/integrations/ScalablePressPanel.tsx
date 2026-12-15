@@ -16,6 +16,7 @@ import type {
   ScalablePressOrderRow,
   ScalablePressProductDetail,
   ScalablePressQuotedPrice,
+  PrintMethod,
   ScalablePressShipMethod,
   ScalablePressStatus,
   ScalablePressUnitQuote,
@@ -37,8 +38,13 @@ import { useAdminSession } from "@/components/admin/useAdminSession";
 
 type Tab = "catalog" | "products" | "orders";
 
+const PRINT_LABEL: Record<PrintMethod, string> = {
+  dtg: "Front DTG", screenprint: "Screen print", poster: "Poster",
+};
+
 const SHIP_LABEL: Record<ScalablePressShipMethod, string> = {
   STANDARD: "Standard",
+  SUPPLIER_DEFAULT: "Supplier default (service may vary)",
   EXPEDITED: "Expedited",
   OVERNIGHT: "Overnight",
 };
@@ -405,14 +411,14 @@ function CatalogTab({ onImported }: { onImported: () => void }) {
         </label>
         <label className="sub">
           <input type="checkbox" checked={verifiedQuotesOnly} onChange={(e) => setVerifiedQuotesOnly(e.target.checked)} />{" "}
-          Front DTG quote passed
+          Print quote passed
         </label>
       </div>
       {checkStock || error ? (
         <div className="pad">
           {checkStock ? (
             <div role="status" className="sub">
-              <strong>{products.length} {products.length === 1 ? "product" : "products"} {verifiedQuotesOnly ? "with a verified front DTG quote" : "in stock"}</strong>
+              <strong>{products.length} {products.length === 1 ? "product" : "products"} {verifiedQuotesOnly ? "with a verified print quote" : "in stock"}</strong>
               {scan?.candidates ? ` · Stock checked for ${scan.checked} of ${scan.candidates}` : ""}
               {scan?.pendingQuotes ? ` · ${scan.pendingQuotes} ${scan.pendingQuotes === 1 ? "quote" : "quotes"} pending` : ""}
               {loading ? " · Checking…" : error ? " · Scan interrupted" : " · Scan complete"}
@@ -421,7 +427,7 @@ function CatalogTab({ onImported }: { onImported: () => void }) {
           {verifiedQuotesOnly ? <div className="sub">Each style has at least one in-stock variant that passed a sample quote.</div> : null}
           {error ? <p className="err-text">{error}</p> : null}
           {scan?.unverified ? <p className="err-text">Couldn&apos;t verify stock for {scan.unverified} products.</p> : null}
-          {scan?.unverifiedQuotes ? <p className="err-text">Couldn&apos;t verify a front DTG quote for {scan.unverifiedQuotes} stocked styles.</p> : null}
+          {scan?.unverifiedQuotes ? <p className="err-text">Couldn&apos;t verify a print quote for {scan.unverifiedQuotes} stocked styles.</p> : null}
           {canRetry ? <button type="button" className="btn btn-secondary btn-sm" onClick={() => setRetry((n) => n + 1)}>Retry checks</button> : null}
         </div>
       ) : null}
@@ -446,7 +452,7 @@ function CatalogTab({ onImported }: { onImported: () => void }) {
               <tr className="empty-row">
                 <td colSpan={5}>
                   {scan?.candidates
-                    ? verifiedQuotesOnly ? "No stocked variants passed a front DTG quote in the range checked." : "No in-stock products found in the range checked."
+                    ? verifiedQuotesOnly ? "No stocked variants passed a print quote in the range checked." : "No in-stock products found in the range checked."
                     : "No products match these filters."}
                 </td>
               </tr>
@@ -457,7 +463,7 @@ function CatalogTab({ onImported }: { onImported: () => void }) {
                     <strong>{p.name}</strong>
                     {p.inStockVariants === undefined ? null : <div className="sub">{p.inStockVariants} in-stock variants</div>}
                     {p.verifiedVariant ? (
-                      <div className="sub">Front DTG quote passed · {p.verifiedVariant.variant.color} / {p.verifiedVariant.variant.size}</div>
+                      <div className="sub">{PRINT_LABEL[p.verifiedVariant.quote.printMethod ?? "dtg"]} quote passed · {p.verifiedVariant.variant.color} / {p.verifiedVariant.variant.size}</div>
                     ) : null}
                   </td>
                   <td className="sub">{p.style ?? "—"}</td>
@@ -536,6 +542,11 @@ function ImportDrawer({
   const [status, setStatus] = useState<ProductStatus>("DRAFT");
   const [name, setName] = useState("");
   const [brand, setBrand] = useState("");
+  const [printMethod, setPrintMethod] = useState<PrintMethod>("dtg");
+  const [ink, setInk] = useState<"black" | "white">("black");
+  const screenInk = printMethod === "screenprint" ? ink : undefined;
+  const methods = detail?.printMethods ?? ["dtg" as const];
+  const supported = methods.includes(printMethod);
   const [printFileUrl, setPrintFileUrl] = useState("");
   const [personalization, setPersonalization] = useState<ScalablePressPersonalization>("OFF");
   const [requestedSkus, setRequestedSkus] = useState<Set<string>>(new Set());
@@ -551,7 +562,7 @@ function ImportDrawer({
   const [saving, setSaving] = useState(false);
   const quoteArtwork = useDebounced(printFileUrl.trim(), 350);
   const quoteProductId = product && detail && !detail.importedParentId ? detail.id : null;
-  const quoteContext = JSON.stringify([quoteProductId, quoteArtwork, quoteAttempt]);
+  const quoteContext = JSON.stringify([quoteProductId, quoteArtwork, quoteAttempt, printMethod, screenInk]);
   const variantTerms = variantSearch.toLowerCase().split(/[\s/(),-]+/).filter(Boolean);
   const matchesVariant = (variant: ScalablePressVariant) => {
     const size = variant.size.toLowerCase();
@@ -640,6 +651,9 @@ function ImportDrawer({
         const d = r.data.data;
         if (!d || !active) return;
         setDetail(d);
+        const initialMethod = product.verifiedVariant?.quote.printMethod ?? d.printMethods?.[0] ?? "dtg";
+        setPrintMethod(initialMethod);
+        setInk("black");
         setName(d.name);
         setBrand(d.brand ?? "");
         if (d.importedParentId) return;
@@ -650,7 +664,7 @@ function ImportDrawer({
         if (verifiedQuote && stocked.some((v) => v.sku === verifiedQuote.sku)) {
           initialSkus.add(verifiedQuote.sku);
           if (verifiedQuote.expiresAt > Date.now() + 5000) {
-            quoteCache.current = { context: JSON.stringify([d.id, "", 0]), rows: { [verifiedQuote.sku]: { quote: verifiedQuote } } };
+            quoteCache.current = { context: JSON.stringify([d.id, "", 0, initialMethod, initialMethod === "screenprint" ? "black" : undefined]), rows: { [verifiedQuote.sku]: { quote: verifiedQuote } } };
             setQuoteResults(quoteCache.current);
           }
         }
@@ -670,7 +684,7 @@ function ImportDrawer({
   }, [subcategoryId, subcategories]);
 
   useEffect(() => {
-    if (!quoteProductId || !requestedSkus.size) return;
+    if (!supported || !quoteProductId || !requestedSkus.size) return;
     if (quoteCache.current.context !== quoteContext) quoteCache.current = { context: quoteContext, rows: {} };
     const cached = quoteCache.current;
     const pending = Array.from(requestedSkus).filter((sku) => !cached.rows[sku]);
@@ -681,8 +695,8 @@ function ImportDrawer({
         await Promise.all(pending.slice(start, start + QUOTE_CONCURRENCY).map(async (sku) => {
           let result: QuoteResult;
           try {
-            const quote = (await scalablePressService.quoteVariant(id, { sku, printFileUrl: quoteArtwork || undefined }, controller.signal)).data.data;
-            result = quote?.pricingProof ? { quote } : { error: "Supplier pricing quote unavailable. Try again or contact an admin." };
+            const quote = (await scalablePressService.quoteVariant(id, { sku, printFileUrl: quoteArtwork || undefined, printMethod, ink: screenInk }, controller.signal)).data.data;
+            result = quote?.pricingProof && (quote.printMethod ?? "dtg") === printMethod && quote.ink === screenInk ? { quote } : { error: "Supplier pricing quote unavailable. Try again or contact an admin." };
           } catch (err) {
             result = { error: getApiErrorMessage(err, "Couldn't quote this variant") };
           }
@@ -695,7 +709,7 @@ function ImportDrawer({
 
     void fetchQuotes(quoteProductId);
     return () => controller.abort();
-  }, [requestedSkus, quoteArtwork, quoteContext, quoteProductId]);
+  }, [requestedSkus, quoteArtwork, quoteContext, quoteProductId, supported, printMethod, screenInk]);
 
   const resetFailedQuotes = (skus: Iterable<string>) => {
     const rows = { ...activeQuotes };
@@ -726,7 +740,8 @@ function ImportDrawer({
     if (sellingPrice !== undefined && (!Number.isFinite(sellingPrice) || sellingPrice < 0.01 || sellingPrice > 9_999_999_999.99)) return [];
     return [{ sku: variant.sku, total: quote.total, shipping: quote.shipping, expiresAt: quote.expiresAt, proof: quote.pricingProof, sellingPrice }];
   });
-  const readyToImport = !pendingPhotos && selectedSkus.size > 0 && selectedSkus.size <= MAX_IMPORT_VARIANTS && pricesForImport.length === selectedSkus.size && validMarkup;
+  const needsFile = printMethod !== "dtg" && status === "ACTIVE" && !printFileUrl.trim();
+  const readyToImport = supported && !needsFile && !pendingPhotos && selectedSkus.size > 0 && selectedSkus.size <= MAX_IMPORT_VARIANTS && pricesForImport.length === selectedSkus.size && validMarkup;
 
   const addVariants = (toAdd: ScalablePressVariant[]) => {
     const next = new Set(selectedSkus);
@@ -767,7 +782,9 @@ function ImportDrawer({
           name: name.trim() || undefined,
           brand: brand.trim() || undefined,
           printFileUrl: printFileUrl.trim() || undefined,
-          personalization,
+          printMethod,
+          ink: screenInk,
+          personalization: printMethod === "dtg" ? personalization : "OFF",
           quotedPrices: pricesForImport,
         })
       ).data.data;
@@ -933,6 +950,36 @@ function ImportDrawer({
                 </div>
                 <div className="row2">
                   <div className="fld">
+                    <label htmlFor="sp-print-method">Print method</label>
+                    <select id="sp-print-method" className="sel inp" value={supported ? printMethod : ""} disabled={!methods.length || saving}
+                      onChange={(e) => {
+                        setPrintMethod(e.target.value as PrintMethod);
+                        setPersonalization("OFF");
+                        setPrintFileUrl("");
+                        setPriceOverrides({});
+                      }}>
+                      {!methods.length ? <option value="">No confirmed method</option> : null}
+                      {methods.map(m => <option key={m} value={m}>{PRINT_LABEL[m]}</option>)}
+                    </select>
+                  </div>
+                  {printMethod === "screenprint" && (
+                    <div className="fld">
+                      <label htmlFor="sp-ink">Single ink color</label>
+                      <select className="sel inp" id="sp-ink" value={ink} disabled={saving}
+                        onChange={(e) => { setInk(e.target.value as "black" | "white"); setPriceOverrides({}); }}>
+                        <option value="black">Black</option>
+                        <option value="white">White</option>
+                      </select>
+                    </div>
+                  )}
+                </div>
+                {!supported ? <p className="err-text">No supported print method is available for this item.</p>
+                  : printMethod !== "dtg" && <p className="sub">
+                    {printMethod === "poster" ? "Use landscape artwork for a 17 × 11 inch poster." : "Use one-color vector artwork for a 10-inch front print."}
+                    {" "}All variants use the same file. Add production artwork before activation.
+                  </p>}
+                <div className="row2">
+                  <div className="fld">
                     <label>Catalog status</label>
                     <select className="sel inp" value={status} onChange={(e) => setStatus(e.target.value as ProductStatus)}>
                       {(Object.keys(PRODUCT_STATUS_LABEL) as ProductStatus[]).map((s) => (
@@ -943,19 +990,20 @@ function ImportDrawer({
                     </select>
                   </div>
                   <div className="fld">
-                    <label>Default print file URL (optional)</label>
+                    <label>Print file URL {printMethod === "dtg" ? "(optional)" : "(optional for draft)"}</label>
                     <input
                       className="inp"
                       type="url"
-                      placeholder="https://…/artwork.png"
+                      placeholder={printMethod === "screenprint" ? "https://…/artwork.eps" : "https://…/artwork.png"}
                       value={printFileUrl}
                       onChange={(e) => setPrintFileUrl(e.target.value)}
                     />
                   </div>
                 </div>
-                <PersonalizationSettings mode={personalization} onChange={setPersonalization} layout={detail.printLayout}
+                {needsFile && <p className="err-text">Add production artwork or save a draft.</p>}
+                {printMethod === "dtg" && supported && <PersonalizationSettings mode={personalization} onChange={setPersonalization} layout={detail.printLayout}
                   uploadsEnabled={detail.uploadsEnabled} hasDefault={!!printFileUrl.trim()} name={name}
-                  image={preview?.[1]} saving={saving} />
+                  image={preview?.[1]} saving={saving} />}
               </div>
             </div>
           ) : null}
@@ -1072,7 +1120,7 @@ function ImportDrawer({
             <div className="d-sec">
               <h3>Quantity-one pricing</h3>
               <p className="sub">
-                Estimates use front DTG and Standard shipping to the company address
+                Estimates use {PRINT_LABEL[printMethod]} and shipping to the company address
                 {estimateDestination ? ` in ${estimateDestination.city}, ${estimateDestination.state} ${estimateDestination.zip}` : ""}.
                 {" "}Shipping and tax vary by the customer’s delivery address. A sample print is used when no print file is supplied.
               </p>
@@ -1128,7 +1176,7 @@ function ImportDrawer({
                                     </div>
                                     <div className="sub">{display(quote.shipping)} estimated shipping · {display(quote.fees)} fees · {display(quote.tax)} estimated tax</div>
                                     <div className="sub">{display(pricingBaseCents / 100)} before shipping</div>
-                                    <div className="sub">{quote.mode === "test" ? "Test quote" : "Live quote"}</div>
+                                    <div className="sub">{quote.mode === "test" ? "Test quote" : "Live quote"} · {quote.supplierDefault ? "Supplier default shipping" : "Standard shipping"}</div>
                                   </td>
                                   <td data-label="Selling price" style={{ whiteSpace: "normal", width: "32%" }}>
                                     <input
@@ -1262,7 +1310,7 @@ function ProductsTab({ onChanged }: { onChanged: () => void }) {
                     <Link className="link" href={`/admin/products/${r.parentId}`}>
                       <strong>{r.name}</strong>
                     </Link>
-                    <div className="sub">{r.code}</div>
+                    <div className="sub">{r.code} · {PRINT_LABEL[r.printMethod ?? "dtg"]}{r.ink ? " · " + r.ink + " ink" : ""}</div>
                   </td>
                   <td>
                     <code>{r.vendorProductId}</code>
@@ -1317,7 +1365,7 @@ function ProductsTab({ onChanged }: { onChanged: () => void }) {
             onChange={(e) => setPrintUrl(e.target.value)}
           />
         </div>
-        {editing ? (
+        {editing?.printLayout ? (
           <PersonalizationSettings mode={personalization} onChange={setPersonalization} layout={editing.printLayout}
             uploadsEnabled={editing.uploadsEnabled} hasDefault={!!printUrl.trim()} name={editing.name} saving={saving} />
         ) : null}
