@@ -1,5 +1,6 @@
 import type { ProductStatus, UserRole } from "./common.types";
 import type { OrderStatus } from "./order.types";
+import type { ScalablePressPersonalization, ScalablePressPrintLayout } from "./scalablepress.types";
 
 /** The order status as the string the API sends ("PAID"…), not the enum. */
 export type OrderStatusValue = `${OrderStatus}`;
@@ -72,6 +73,12 @@ export interface AdminVariant {
 }
 
 export interface AdminProductDetail extends AdminProductRow {
+  scalablePress?: {
+    personalization: ScalablePressPersonalization;
+    hasDefault: boolean;
+    uploadsEnabled: boolean;
+    printLayout: ScalablePressPrintLayout;
+  };
   shortDescription: string | null;
   description: string | null;
   keyFeatures: string[] | null;
@@ -80,6 +87,7 @@ export interface AdminProductDetail extends AdminProductRow {
 }
 
 export interface AdminProductUpdate {
+  scalablePressPersonalization?: ScalablePressPersonalization;
   name?: string;
   brand?: string;
   status?: ProductStatus;
