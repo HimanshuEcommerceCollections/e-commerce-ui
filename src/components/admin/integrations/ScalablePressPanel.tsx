@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import scalablePressService from "@/services/admin/scalablepress.service";
 import publicCategoryService from "@/services/public/category.service";
 import { getApiErrorMessage } from "@/lib/apiError";
@@ -11,6 +12,8 @@ import type {
   ScalablePressCatalogRow,
   ScalablePressCatalogShow,
   ScalablePressLink,
+  ScalablePressPersonalization,
+  ScalablePressPrintLayout,
   ScalablePressOrderRow,
   ScalablePressProductDetail,
   ScalablePressQuotedPrice,
@@ -514,6 +517,66 @@ function CatalogTab({ onImported }: { onImported: () => void }) {
   );
 }
 
+const DesignerPreview = dynamic(() => import("@/components/daylora/shop/PersonalizeDesigner").then((m) => m.PersonalizeDesigner), { ssr: false });
+const MODES = { PHOTO: "Photo only", TEXT: "Text only", BOTH: "Both" } as const;
+
+function PersonalizationSettings({ mode, onChange, layout, uploadsEnabled, hasDefault, name, image, saving }: {
+  mode: ScalablePressPersonalization;
+  onChange: (value: ScalablePressPersonalization) => void;
+  layout: ScalablePressPrintLayout | null;
+  uploadsEnabled: boolean;
+  hasDefault: boolean;
+  name: string;
+  image?: string;
+  saving: boolean;
+}) {
+  const [preview, setPreview] = useState(false);
+  return (
+    <fieldset className="sp-personalize" disabled={saving}>
+      <legend className="sr-only">Customer personalization</legend>
+      <label className="sp-toggle">
+        <input type="checkbox" className="chk" checked={mode !== "OFF"} disabled={!layout}
+          onChange={(e) => { onChange(e.target.checked ? "BOTH" : "OFF"); setPreview(false); }} />
+        Allow customer personalization
+      </label>
+      {!layout ? <p className="sub">A confirmed front DTG print area is required.</p> : mode === "OFF" ? (
+        <p className="sub">Off for all variants. Shoppers won’t see a design editor.</p>
+      ) : (
+        <>
+          <div className="sp-inputs" role="radiogroup" aria-label="What can shoppers add?">
+            {(Object.keys(MODES) as Array<keyof typeof MODES>).map((option) => (
+              <label key={option} className={mode === option ? "chosen" : undefined}>
+                <input type="radio" name="sp-design-mode" value={option} checked={mode === option} onChange={() => onChange(option)} />
+                {MODES[option]}
+              </label>
+            ))}
+          </div>
+          <p className="sub">
+            {mode === "BOTH" ? "Shoppers can add a photo, text or both. " : ""}
+            {hasDefault ? "If they skip personalization, the default artwork will print." : "Shoppers must add a design before adding this item to the cart."}
+          </p>
+          {!uploadsEnabled ? (
+            <p className="note">Image storage is off. You can preview designs here, but shoppers can’t save them until storage is enabled.</p>
+          ) : null}
+          <button type="button" className="btn btn-secondary btn-sm" aria-expanded={preview} onClick={() => setPreview(!preview)}>
+            {preview ? "Close preview" : "Preview customer options"}
+          </button>
+          {preview ? (
+            <div className="sp-preview">
+              <p className="sub">Preview only. Nothing is uploaded or saved.{!image ? " Showing the print area without a product photo." : ""}</p>
+              <DesignerPreview key={mode} productName={name} fallbackImageUrl={image ?? null} previewOnly spec={{
+                enabled: true, parentProductId: "", vendor: "SCALABLE_PRESS", mode, requiresDesign: !hasDefault,
+                uploadsEnabled: false, maxUploadBytes: 0, printWidth: layout.width, printHeight: layout.height,
+                dpi: layout.dpi, mockupUrl: null, area: layout.area,
+              }} />
+            </div>
+          ) : null}
+        </>
+      )}
+    </fieldset>
+  );
+}
+
 function ImportDrawer({
   product,
   initialInStockOnly,
@@ -535,6 +598,7 @@ function ImportDrawer({
   const [name, setName] = useState("");
   const [brand, setBrand] = useState("");
   const [printFileUrl, setPrintFileUrl] = useState("");
+  const [personalization, setPersonalization] = useState<ScalablePressPersonalization>("OFF");
   const [requestedSkus, setRequestedSkus] = useState<Set<string>>(new Set());
   const [variantSearch, setVariantSearch] = useState("");
   const [previewColor, setPreviewColor] = useState("");
@@ -623,6 +687,7 @@ function ImportDrawer({
     setVariantLimit(VARIANT_PAGE_SIZE);
     setVariantInStockOnly(initialInStockOnly);
     setPrintFileUrl("");
+    setPersonalization("OFF");
     setPriceOverrides({});
     setQuoteAttempt(0);
     quoteCache.current = { context: "", rows: {} };
@@ -763,6 +828,7 @@ function ImportDrawer({
           name: name.trim() || undefined,
           brand: brand.trim() || undefined,
           printFileUrl: printFileUrl.trim() || undefined,
+          personalization,
           quotedPrices: pricesForImport,
         })
       ).data.data;
@@ -948,6 +1014,9 @@ function ImportDrawer({
                     />
                   </div>
                 </div>
+                <PersonalizationSettings mode={personalization} onChange={setPersonalization} layout={detail.printLayout}
+                  uploadsEnabled={detail.uploadsEnabled} hasDefault={!!printFileUrl.trim()} name={name}
+                  image={preview?.[1]} saving={saving} />
               </div>
             </div>
           ) : null}
@@ -1178,6 +1247,7 @@ function ProductsTab({ onChanged }: { onChanged: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<ScalablePressLink | null>(null);
   const [printUrl, setPrintUrl] = useState("");
+  const [personalization, setPersonalization] = useState<ScalablePressPersonalization>("OFF");
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
@@ -1197,14 +1267,15 @@ function ProductsTab({ onChanged }: { onChanged: () => void }) {
   const openEdit = (row: ScalablePressLink) => {
     setEditing(row);
     setPrintUrl(row.printFileUrl ?? "");
+    setPersonalization(row.personalization ?? "OFF");
   };
 
   const save = async () => {
     if (!editing) return;
     setSaving(true);
     try {
-      await scalablePressService.updateLink(editing.id, { printFileUrl: printUrl.trim() || "" });
-      toast("Print file saved");
+      await scalablePressService.updateLink(editing.id, { printFileUrl: printUrl.trim(), personalization });
+      toast("Print settings saved");
       setEditing(null);
       load();
       onChanged();
@@ -1225,7 +1296,7 @@ function ProductsTab({ onChanged }: { onChanged: () => void }) {
               <th>Scalable Press ID</th>
               <th className="num">Variants</th>
               <th className="num">Price</th>
-              <th>Print file</th>
+              <th>Artwork</th>
               <th>Status</th>
               <th></th>
             </tr>
@@ -1261,13 +1332,17 @@ function ProductsTab({ onChanged }: { onChanged: () => void }) {
                   <td className="num">
                     {r.minPrice !== null ? (r.minPrice === r.maxPrice ? money(r.minPrice) : `${money(r.minPrice)}–${money(r.maxPrice!)}`) : "—"}
                   </td>
-                  <td className="sub">{r.printFileUrl ? <span className="pill p-ok">Set</span> : <span className="pill p-warn">Missing</span>}</td>
+                  <td className="sub">
+                    {r.personalization && r.personalization !== "OFF" ? (
+                      <span className="pill p-info">{MODES[r.personalization]}</span>
+                    ) : r.printFileUrl ? <span className="pill p-ok">Default file</span> : <span className="pill p-warn">Missing</span>}
+                  </td>
                   <td className="sub">
                     {r.statuses.map((s) => PRODUCT_STATUS_LABEL[s] ?? s).join(", ")}
                   </td>
                   <td className="num">
                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => openEdit(r)}>
-                      Print file
+                      Print settings
                     </button>
                   </td>
                 </tr>
@@ -1280,8 +1355,8 @@ function ProductsTab({ onChanged }: { onChanged: () => void }) {
       <Drawer
         open={!!editing}
         onClose={() => setEditing(null)}
-        title={editing?.name ?? "Print file"}
-        sub="Required before sending an order to Scalable Press"
+        title={editing?.name ?? "Print settings"}
+        sub="Artwork and personalization for all variants"
         foot={
           <>
             <button type="button" className="btn btn-secondary" onClick={() => setEditing(null)}>
@@ -1294,7 +1369,7 @@ function ProductsTab({ onChanged }: { onChanged: () => void }) {
         }
       >
         <div className="fld">
-          <label>Artwork URL (PNG/JPG)</label>
+          <label>Default artwork URL (PNG/JPG)</label>
           <input
             className="inp"
             type="url"
@@ -1303,6 +1378,10 @@ function ProductsTab({ onChanged }: { onChanged: () => void }) {
             onChange={(e) => setPrintUrl(e.target.value)}
           />
         </div>
+        {editing ? (
+          <PersonalizationSettings mode={personalization} onChange={setPersonalization} layout={editing.printLayout}
+            uploadsEnabled={editing.uploadsEnabled} hasDefault={!!printUrl.trim()} name={editing.name} saving={saving} />
+        ) : null}
       </Drawer>
     </>
   );

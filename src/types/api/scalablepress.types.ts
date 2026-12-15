@@ -1,4 +1,13 @@
 import type { ProductStatus } from "./common.types";
+import type { DesignMode, PrintArea } from "./personalize.types";
+
+export type ScalablePressPersonalization = "OFF" | DesignMode;
+export interface ScalablePressPrintLayout {
+  width: number;
+  height: number;
+  dpi: number;
+  area: PrintArea;
+}
 
 export interface ScalablePressStatus {
   vendor: "SCALABLE_PRESS";
@@ -74,6 +83,8 @@ export interface ScalablePressProductDetail {
   images: string[];
   available: boolean;
   stockChecked: boolean;
+  uploadsEnabled: boolean;
+  printLayout: ScalablePressPrintLayout | null;
   importedParentId: string | null;
   variants: ScalablePressVariant[];
 }
@@ -87,6 +98,7 @@ export interface ScalablePressImportRequest {
   brand?: string;
   printFileUrl?: string;
   quotedPrices?: ScalablePressQuotedPrice[];
+  personalization?: ScalablePressPersonalization;
 }
 
 export interface ScalablePressQuotedPrice {
@@ -126,6 +138,9 @@ export interface ScalablePressLink {
   markupPercent: number;
   printFileUrl: string | null;
   customizable: boolean;
+  personalization: ScalablePressPersonalization;
+  uploadsEnabled: boolean;
+  printLayout: ScalablePressPrintLayout;
   vendorSkus: string[];
   importedBy: string | null;
   createdAt: string;

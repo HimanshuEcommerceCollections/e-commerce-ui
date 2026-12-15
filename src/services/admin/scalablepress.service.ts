@@ -7,6 +7,7 @@ import type {
   ScalablePressImportReadiness,
   ScalablePressImportRequest,
   ScalablePressLink,
+  ScalablePressPersonalization,
   ScalablePressOrderRow,
   ScalablePressProductDetail,
   ScalablePressShipMethod,
@@ -68,8 +69,8 @@ const scalablePressService = {
   importProduct: (id: string, body: ScalablePressImportRequest) =>
     api.post<ApiResponse<{ parentId: string; name: string; variants: number }>>(`${BASE}/catalog/${encodeURIComponent(id)}/import`, body, { timeout: 120_000 }),
   links: () => api.get<ApiResponse<ScalablePressLink[]>>(`${BASE}/products`),
-  updateLink: (id: string, body: { printFileUrl?: string; customizable?: boolean }) =>
-    api.patch<ApiResponse<{ id: string; printFileUrl: string | null; customizable: boolean }>>(`${BASE}/products/${id}`, body),
+  updateLink: (id: string, body: { printFileUrl?: string; personalization?: ScalablePressPersonalization }) =>
+    api.patch<ApiResponse<Pick<ScalablePressLink, "id" | "printFileUrl" | "customizable" | "personalization">>>(`${BASE}/products/${id}`, body),
   orders: () => api.get<ApiResponse<ScalablePressOrderRow[]>>(`${BASE}/orders`),
   submitOrder: (orderId: string, shipMethod: ScalablePressShipMethod) =>
     api.post<ApiResponse<{ id: string; vendorOrderId: string; status: string; testMode: boolean }>>(`${BASE}/orders/${orderId}/submit`, {
