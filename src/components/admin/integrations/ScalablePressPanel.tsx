@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { MODES, PersonalizationSettings } from "./PersonalizationSettings";
+import { artworkProblem, marginProblem, suggestedPrice } from "./scalablePressActivation";
 import scalablePressService from "@/services/admin/scalablepress.service";
 import publicCategoryService from "@/services/public/category.service";
 import { getApiErrorMessage } from "@/lib/apiError";
@@ -79,11 +80,6 @@ function VariantThumb({ variant }: { variant: ScalablePressVariant }) {
       <Thumb src={variant.imageUrl} />
     </a>
   );
-}
-
-function priceWithMarkup(costCents: number, markup: number) {
-  const basisPoints = Math.round(markup * 100);
-  return Math.round(costCents * (10000 + basisPoints) / 10000) / 100;
 }
 
 /** The Scalable Press integration's tab (Admin › Vendors › <name>). */
@@ -560,7 +556,8 @@ function ImportDrawer({
   const [quoteResults, setQuoteResults] = useState<QuoteResults>({ context: "", rows: {} });
   const quoteCache = useRef<QuoteResults>({ context: "", rows: {} });
   const [saving, setSaving] = useState(false);
-  const quoteArtwork = useDebounced(printFileUrl.trim(), 350);
+  const [quoteArtwork, setQuoteArtwork] = useState("");
+  const artworkPending = quoteArtwork !== printFileUrl.trim();
   const quoteProductId = product && detail && !detail.importedParentId ? detail.id : null;
   const quoteContext = JSON.stringify([quoteProductId, quoteArtwork, quoteAttempt, printMethod, screenInk]);
   const variantTerms = variantSearch.toLowerCase().split(/[\s/(),-]+/).filter(Boolean);
@@ -582,7 +579,7 @@ function ImportDrawer({
   };
   const markupNum = Number(markup);
   const validMarkup = markup.trim() !== "" && Number.isFinite(markupNum) && markupNum >= 0 && markupNum <= 1000;
-  const activeQuotes = quoteResults.context === quoteContext && printFileUrl.trim() === quoteArtwork ? quoteResults.rows : {};
+  const activeQuotes = quoteResults.context === quoteContext && !artworkPending ? quoteResults.rows : {};
   const requestedVariants = variants.filter((v) => v.imageUrl && requestedSkus.has(v.sku));
   const selectedVariants = requestedVariants.filter((v) => !activeQuotes[v.sku]?.error);
   const selectedSkus = new Set(selectedVariants.map((v) => v.sku));
@@ -637,6 +634,7 @@ function ImportDrawer({
     setVariantLimit(VARIANT_PAGE_SIZE);
     setVariantInStockOnly(initialInStockOnly);
     setPrintFileUrl("");
+    setQuoteArtwork("");
     setPersonalization("OFF");
     setPriceOverrides({});
     setQuoteAttempt(0);
@@ -684,7 +682,7 @@ function ImportDrawer({
   }, [subcategoryId, subcategories]);
 
   useEffect(() => {
-    if (!supported || !quoteProductId || !requestedSkus.size) return;
+    if (artworkPending || !supported || !quoteProductId || !requestedSkus.size) return;
     if (quoteCache.current.context !== quoteContext) quoteCache.current = { context: quoteContext, rows: {} };
     const cached = quoteCache.current;
     const pending = Array.from(requestedSkus).filter((sku) => !cached.rows[sku]);
@@ -709,7 +707,7 @@ function ImportDrawer({
 
     void fetchQuotes(quoteProductId);
     return () => controller.abort();
-  }, [requestedSkus, quoteArtwork, quoteContext, quoteProductId, supported, printMethod, screenInk]);
+  }, [requestedSkus, quoteArtwork, artworkPending, quoteContext, quoteProductId, supported, printMethod, screenInk]);
 
   const resetFailedQuotes = (skus: Iterable<string>) => {
     const rows = { ...activeQuotes };
@@ -740,8 +738,11 @@ function ImportDrawer({
     if (sellingPrice !== undefined && (!Number.isFinite(sellingPrice) || sellingPrice < 0.01 || sellingPrice > 9_999_999_999.99)) return [];
     return [{ sku: variant.sku, total: quote.total, shipping: quote.shipping, expiresAt: quote.expiresAt, proof: quote.pricingProof, sellingPrice }];
   });
-  const needsFile = printMethod !== "dtg" && status === "ACTIVE" && !printFileUrl.trim();
-  const readyToImport = supported && !needsFile && !pendingPhotos && selectedSkus.size > 0 && selectedSkus.size <= MAX_IMPORT_VARIANTS && pricesForImport.length === selectedSkus.size && validMarkup;
+  const activationError = status === "ACTIVE" && detail ? (
+    artworkProblem(!!printFileUrl.trim(), printMethod === "dtg" && personalization !== "OFF", detail.uploadsEnabled)
+    ?? pricesForImport.map((p) => marginProblem(p.sku, p.sellingPrice ?? suggestedPrice(p.total, p.shipping ?? 0, markupNum), p.total)).find(Boolean)
+  ) : null;
+  const readyToImport = supported && !activationError && !pendingPhotos && selectedSkus.size > 0 && selectedSkus.size <= MAX_IMPORT_VARIANTS && pricesForImport.length === selectedSkus.size && validMarkup;
 
   const addVariants = (toAdd: ScalablePressVariant[]) => {
     const next = new Set(selectedSkus);
@@ -956,6 +957,7 @@ function ImportDrawer({
                         setPrintMethod(e.target.value as PrintMethod);
                         setPersonalization("OFF");
                         setPrintFileUrl("");
+                        setQuoteArtwork("");
                         setPriceOverrides({});
                       }}>
                       {!methods.length ? <option value="">No confirmed method</option> : null}
@@ -990,17 +992,19 @@ function ImportDrawer({
                     </select>
                   </div>
                   <div className="fld">
-                    <label>Print file URL {printMethod === "dtg" ? "(optional)" : "(optional for draft)"}</label>
+                    <label>Default print file URL (optional for draft)</label>
                     <input
                       className="inp"
                       type="url"
                       placeholder={printMethod === "screenprint" ? "https://…/artwork.eps" : "https://…/artwork.png"}
                       value={printFileUrl}
                       onChange={(e) => setPrintFileUrl(e.target.value)}
+                      onBlur={(e) => { if (e.currentTarget.validity.valid) setQuoteArtwork(e.currentTarget.value.trim()); }}
                     />
+                    {artworkPending && <p className="sub">Enter a valid artwork URL and leave this field to refresh prices.</p>}
                   </div>
                 </div>
-                {needsFile && <p className="err-text">Add production artwork or save a draft.</p>}
+                {activationError && <p role="alert" className="err-text">{activationError}</p>}
                 {printMethod === "dtg" && supported && <PersonalizationSettings mode={personalization} onChange={setPersonalization} layout={detail.printLayout}
                   uploadsEnabled={detail.uploadsEnabled} hasDefault={!!printFileUrl.trim()} name={name}
                   image={preview?.[1]} saving={saving} />}
@@ -1152,7 +1156,7 @@ function ImportDrawer({
                           const display = (value: number) => money(value, detail.currency);
                           const supplierCents = Math.round((quote?.total ?? 0) * 100);
                           const pricingBaseCents = supplierCents - Math.round((quote?.shipping ?? 0) * 100);
-                          const suggested = quote && validMarkup ? priceWithMarkup(pricingBaseCents, markupNum).toFixed(2) : "";
+                          const suggested = quote && validMarkup ? suggestedPrice(quote.total, quote.shipping ?? 0, markupNum).toFixed(2) : "";
                           const sellingPrice = priceOverrides[variant.sku] ?? suggested;
                           const sellingCents = Math.round(Number(sellingPrice) * 100);
                           const marginCents = quote && Number.isFinite(sellingCents) && sellingCents > 0 ? sellingCents - supplierCents : null;
@@ -1257,8 +1261,11 @@ function ProductsTab({ onChanged }: { onChanged: () => void }) {
     setPersonalization(row.personalization ?? "OFF");
   };
 
+  const artworkError = editing?.statuses.includes("ACTIVE")
+    ? artworkProblem(!!printUrl.trim(), !!editing.printLayout && personalization !== "OFF", editing.uploadsEnabled)
+    : null;
   const save = async () => {
-    if (!editing) return;
+    if (!editing || artworkError) return;
     setSaving(true);
     try {
       await scalablePressService.updateLink(editing.id, { printFileUrl: printUrl.trim(), personalization });
@@ -1349,7 +1356,7 @@ function ProductsTab({ onChanged }: { onChanged: () => void }) {
             <button type="button" className="btn btn-secondary" onClick={() => setEditing(null)}>
               Cancel
             </button>
-            <button type="button" className="btn btn-primary" disabled={saving} onClick={save}>
+            <button type="button" className="btn btn-primary" disabled={saving || !!artworkError} onClick={save}>
               {saving ? "Saving…" : "Save"}
             </button>
           </>
@@ -1365,6 +1372,7 @@ function ProductsTab({ onChanged }: { onChanged: () => void }) {
             onChange={(e) => setPrintUrl(e.target.value)}
           />
         </div>
+        {artworkError && <p role="alert" className="err-text">{artworkError}</p>}
         {editing?.printLayout ? (
           <PersonalizationSettings mode={personalization} onChange={setPersonalization} layout={editing.printLayout}
             uploadsEnabled={editing.uploadsEnabled} hasDefault={!!printUrl.trim()} name={editing.name} saving={saving} />

@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import adminService from "@/services/admin/admin.service";
 import type { ScalablePressPersonalization } from "@/types/api/scalablepress.types";
 import { PersonalizationSettings } from "./integrations/PersonalizationSettings";
+import { artworkProblem, marginProblem } from "./integrations/scalablePressActivation";
 import publicCategoryService from "@/services/public/category.service";
 import { getApiErrorMessage } from "@/lib/apiError";
 import type { CategoryTreeNode } from "@/types/api/category.types";
@@ -124,6 +125,12 @@ export default function EditProduct({ id, onClose, onSaved }: { id: string | nul
     for (const v of p.variants) {
       const problem = variantProblem(variants[v.id]);
       if (problem) return setError(`${v.sku}: ${problem}`);
+      if (p.scalablePress && variants[v.id].status === "ACTIVE") {
+        const sp = p.scalablePress;
+        const issue = artworkProblem(sp.hasDefault, !!sp.printLayout && personalization !== "OFF", sp.uploadsEnabled)
+          ?? marginProblem(v.sku, Number(variants[v.id].price), v.cost);
+        if (issue) return setError(issue);
+      }
     }
     setSaving(true);
     setError(null);
