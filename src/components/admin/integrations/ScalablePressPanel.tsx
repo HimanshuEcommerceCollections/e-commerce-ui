@@ -651,6 +651,7 @@ function ImportDrawer({
         setDetail(d);
         const initialMethod = product.verifiedVariant?.quote.printMethod ?? d.printMethods?.[0] ?? "dtg";
         setPrintMethod(initialMethod);
+        if (initialMethod === "screenprint" && d.printLayout) setPersonalization("BOTH");
         setInk("black");
         setName(d.name);
         setBrand(d.brand ?? "");
@@ -739,7 +740,7 @@ function ImportDrawer({
     return [{ sku: variant.sku, total: quote.total, shipping: quote.shipping, expiresAt: quote.expiresAt, proof: quote.pricingProof, sellingPrice }];
   });
   const activationError = status === "ACTIVE" && detail ? (
-    artworkProblem(!!printFileUrl.trim(), printMethod === "dtg" && personalization !== "OFF", detail.uploadsEnabled)
+    artworkProblem(!!printFileUrl.trim(), printMethod !== "poster" && personalization !== "OFF", detail.uploadsEnabled)
     ?? pricesForImport.map((p) => marginProblem(p.sku, p.sellingPrice ?? suggestedPrice(p.total, p.shipping ?? 0, markupNum), p.total)).find(Boolean)
   ) : null;
   const readyToImport = supported && !activationError && !pendingPhotos && selectedSkus.size > 0 && selectedSkus.size <= MAX_IMPORT_VARIANTS && pricesForImport.length === selectedSkus.size && validMarkup;
@@ -785,7 +786,7 @@ function ImportDrawer({
           printFileUrl: printFileUrl.trim() || undefined,
           printMethod,
           ink: screenInk,
-          personalization: printMethod === "dtg" ? personalization : "OFF",
+          personalization: printMethod !== "poster" ? personalization : "OFF",
           quotedPrices: pricesForImport,
         })
       ).data.data;
@@ -955,7 +956,7 @@ function ImportDrawer({
                     <select id="sp-print-method" className="sel inp" value={supported ? printMethod : ""} disabled={!methods.length || saving}
                       onChange={(e) => {
                         setPrintMethod(e.target.value as PrintMethod);
-                        setPersonalization("OFF");
+                        setPersonalization(e.target.value === "screenprint" && detail.printLayout ? "BOTH" : "OFF");
                         setPrintFileUrl("");
                         setQuoteArtwork("");
                         setPriceOverrides({});
@@ -977,8 +978,8 @@ function ImportDrawer({
                 </div>
                 {!supported ? <p className="err-text">No supported print method is available for this item.</p>
                   : printMethod !== "dtg" && <p className="sub">
-                    {printMethod === "poster" ? "Use landscape artwork for a 17 × 11 inch poster." : "Use one-color vector artwork for a 10-inch front print."}
-                    {" "}All variants use the same file. Add production artwork before activation.
+                    {printMethod === "poster" ? "Add fixed landscape artwork for a 17 × 11 inch poster before activation."
+                      : "10-inch front print. Choose a contrasting ink before confirming the price."}
                   </p>}
                 <div className="row2">
                   <div className="fld">
@@ -991,7 +992,7 @@ function ImportDrawer({
                       ))}
                     </select>
                   </div>
-                  <div className="fld">
+                  {(!screenInk || personalization === "OFF") && <div className="fld">
                     <label>Default print file URL (optional for draft)</label>
                     <input
                       className="inp"
@@ -1002,10 +1003,14 @@ function ImportDrawer({
                       onBlur={(e) => { if (e.currentTarget.validity.valid) setQuoteArtwork(e.currentTarget.value.trim()); }}
                     />
                     {artworkPending && <p className="sub">Enter a valid artwork URL and leave this field to refresh prices.</p>}
-                  </div>
+                  </div>}
                 </div>
                 {activationError && <p role="alert" className="err-text">{activationError}</p>}
-                {printMethod === "dtg" && supported && <PersonalizationSettings mode={personalization} onChange={setPersonalization} layout={detail.printLayout}
+                {printMethod !== "poster" && supported && <PersonalizationSettings mode={personalization} ink={screenInk}
+                  onChange={(mode) => {
+                    if (screenInk && mode !== "OFF") { setPrintFileUrl(""); setQuoteArtwork(""); }
+                    setPersonalization(mode);
+                  }} layout={detail.printLayout}
                   uploadsEnabled={detail.uploadsEnabled} hasDefault={!!printFileUrl.trim()} name={name}
                   image={preview?.[1]} saving={saving} />}
               </div>
@@ -1237,6 +1242,9 @@ function ProductsTab({ onChanged }: { onChanged: () => void }) {
   const [rows, setRows] = useState<ScalablePressLink[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<ScalablePressLink | null>(null);
+  const [inkQuote, setInkQuote] = useState<ScalablePressUnitQuote | null>(null);
+  const [checkingInk, setCheckingInk] = useState(false);
+  const inkRequest = useRef<AbortController | null>(null);
   const [printUrl, setPrintUrl] = useState("");
   const [personalization, setPersonalization] = useState<ScalablePressPersonalization>("OFF");
   const [saving, setSaving] = useState(false);
@@ -1256,19 +1264,51 @@ function ProductsTab({ onChanged }: { onChanged: () => void }) {
   }, [load]);
 
   const openEdit = (row: ScalablePressLink) => {
+    inkRequest.current?.abort();
+    setCheckingInk(false);
+    setInkQuote(null);
     setEditing(row);
     setPrintUrl(row.printFileUrl ?? "");
     setPersonalization(row.personalization ?? "OFF");
   };
 
+  const checkInk = async () => {
+    if (!editing || !editing.ink || checkingInk) return;
+    const sku = editing.vendorSkus[0];
+    const ink = editing.ink === "black" ? "white" : "black";
+    const controller = new AbortController();
+    inkRequest.current = controller;
+    setCheckingInk(true);
+    try {
+      const response = await scalablePressService.quoteVariant(editing.vendorProductId,
+        { sku, printMethod: "screenprint", ink }, controller.signal);
+      if (controller.signal.aborted) return;
+      const q = response.data.data;
+      if (!q?.pricingProof || q.sku !== sku || q.ink !== ink || q.printMethod !== "screenprint" || q.supplierDefault) {
+        toast("Standard shipping not confirmed. The original ink and price are unchanged.");
+        return;
+      }
+      setInkQuote(q);
+    } catch (err) {
+      if (!controller.signal.aborted) toast(getApiErrorMessage(err, "Couldn't refresh the ink quote."));
+    } finally {
+      if (!controller.signal.aborted) setCheckingInk(false);
+    }
+  };
   const artworkError = editing?.statuses.includes("ACTIVE")
     ? artworkProblem(!!printUrl.trim(), !!editing.printLayout && personalization !== "OFF", editing.uploadsEnabled)
     : null;
   const save = async () => {
-    if (!editing || artworkError) return;
+    if (!editing || artworkError || checkingInk) return;
     setSaving(true);
     try {
-      await scalablePressService.updateLink(editing.id, { printFileUrl: printUrl.trim(), personalization });
+      await scalablePressService.updateLink(editing.id, {
+        printFileUrl: printUrl.trim(), personalization,
+        screenQuote: inkQuote?.ink && personalization !== "OFF" ? {
+          sku: inkQuote.sku, total: inkQuote.total, shipping: inkQuote.shipping,
+          proof: inkQuote.pricingProof, ink: inkQuote.ink, expiresAt: inkQuote.expiresAt,
+        } : undefined,
+      });
       toast("Print settings saved");
       setEditing(null);
       load();
@@ -1348,22 +1388,22 @@ function ProductsTab({ onChanged }: { onChanged: () => void }) {
 
       <Drawer
         open={!!editing}
-        onClose={() => setEditing(null)}
+        onClose={() => { inkRequest.current?.abort(); setEditing(null); }}
         title={editing?.name ?? "Print settings"}
         sub="Artwork and personalization for all variants"
         foot={
           <>
-            <button type="button" className="btn btn-secondary" onClick={() => setEditing(null)}>
+            <button type="button" className="btn btn-secondary" onClick={() => { inkRequest.current?.abort(); setEditing(null); }}>
               Cancel
             </button>
-            <button type="button" className="btn btn-primary" disabled={saving || !!artworkError} onClick={save}>
+            <button type="button" className="btn btn-primary" disabled={saving || checkingInk || !!artworkError} onClick={save}>
               {saving ? "Saving…" : "Save"}
             </button>
           </>
         }
       >
-        <div className="fld">
-          <label>Default artwork URL (PNG/JPG)</label>
+        {(!editing?.ink || personalization === "OFF") && <div className="fld">
+          <label>Default artwork URL {editing?.ink ? "(EPS)" : "(PNG/JPG)"}</label>
           <input
             className="inp"
             type="url"
@@ -1371,12 +1411,36 @@ function ProductsTab({ onChanged }: { onChanged: () => void }) {
             value={printUrl}
             onChange={(e) => setPrintUrl(e.target.value)}
           />
-        </div>
+        </div>}
         {artworkError && <p role="alert" className="err-text">{artworkError}</p>}
         {editing?.printLayout ? (
-          <PersonalizationSettings mode={personalization} onChange={setPersonalization} layout={editing.printLayout}
-            uploadsEnabled={editing.uploadsEnabled} hasDefault={!!printUrl.trim()} name={editing.name} saving={saving} />
+          <PersonalizationSettings mode={personalization} ink={inkQuote?.ink ?? editing.ink}
+            onChange={(mode) => {
+              if (editing.ink && mode !== "OFF" && printUrl.trim()) {
+                toast("Clear the fixed artwork URL before switching to customer designs.");
+                return;
+              }
+              if (mode === "OFF") setInkQuote(null);
+              setPersonalization(mode);
+            }} layout={editing.printLayout}
+            uploadsEnabled={editing.uploadsEnabled} hasDefault={!!printUrl.trim()} name={editing.name} saving={saving || checkingInk} />
         ) : null}
+        {editing?.ink && personalization !== "OFF" && editing.variants === 1 && editing.vendorSkus.length === 1 &&
+          editing.statuses.length === 1 && editing.statuses[0] === "DRAFT" && (
+          <div className="fld">
+            <strong>{editing.vendorSkus[0].replace("::", " / ")}</strong>
+            {inkQuote ? <>
+              <p className="sub">Save to apply {inkQuote.ink} ink and {money(inkQuote.total)} estimated supplier cost
+                {" "}({inkQuote.mode} quote). Selling price stays {money(editing.minPrice ?? 0)}.
+                {" "}Estimated free-shipping margin {money((editing.minPrice ?? 0) - inkQuote.total)}.</p>
+              <button type="button" className="btn btn-secondary btn-sm" disabled={saving} onClick={() => setInkQuote(null)}>
+                Keep {editing.ink} ink
+              </button>
+            </> : <button type="button" className="btn btn-secondary btn-sm" disabled={saving || checkingInk} onClick={checkInk}>
+              {checkingInk ? "Checking price…" : `Quote ${editing.ink === "black" ? "white" : "black"} ink`}
+            </button>}
+          </div>
+        )}
       </Drawer>
     </>
   );

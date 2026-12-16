@@ -884,7 +884,7 @@ export function DayloraProduct({ requested, initial, requestedColor, requestedSi
                 {localPreview && <p className="pz-note">Local preview only. Storage is off, so this design can’t be saved or added to your cart.</p>}
                 <PersonalizeDesigner
                   previewOnly={localPreview}
-                  key={`${personalizable.parentProductId}-${personalizable.mode}`}
+                  key={`${personalizable.parentProductId}-${personalizable.mode}-${personalizable.ink}`}
                   ref={designerRef}
                   spec={personalizable}
                   fallbackImageUrl={images[0] ?? null}

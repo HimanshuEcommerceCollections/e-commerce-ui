@@ -16,6 +16,8 @@ export type PersonalizeSpec =
       parentProductId: string;
       vendor: string;
       mode?: DesignMode;
+      printMethod?: "dtg" | "screenprint";
+      ink?: "black" | "white";
       /** No standard artwork: a design is needed to buy it. */
       requiresDesign: boolean;
       uploadsEnabled: boolean;
