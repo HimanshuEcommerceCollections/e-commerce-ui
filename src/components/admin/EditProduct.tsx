@@ -1,6 +1,8 @@
 "use client";
 import { useEffect, useState } from "react";
 import adminService from "@/services/admin/admin.service";
+import type { ScalablePressPersonalization } from "@/types/api/scalablepress.types";
+import { PersonalizationSettings } from "./integrations/PersonalizationSettings";
 import publicCategoryService from "@/services/public/category.service";
 import { getApiErrorMessage } from "@/lib/apiError";
 import type { CategoryTreeNode } from "@/types/api/category.types";
@@ -64,6 +66,7 @@ export default function EditProduct({ id, onClose, onSaved }: { id: string | nul
   const [features, setFeatures] = useState("");
   const [subcategoryId, setSubcategoryId] = useState("");
   const [featured, setFeatured] = useState(false);
+  const [personalization, setPersonalization] = useState<ScalablePressPersonalization>("OFF");
   const [variants, setVariants] = useState<Record<string, VariantDraft>>({});
   const [tree, setTree] = useState<CategoryTreeNode[]>(treeCache ?? []);
   const [error, setError] = useState<string | null>(null);
@@ -84,10 +87,13 @@ export default function EditProduct({ id, onClose, onSaved }: { id: string | nul
     setP(null);
     setError(null);
     if (!id) return;
+    let current = true;
     adminService
       .getProduct(id)
       .then((r) => {
+        if (!current) return;
         const d = r.data.data!;
+        setPersonalization(d.scalablePress?.personalization ?? "OFF");
         setP(d);
         setName(d.name);
         setBrand(d.brand ?? "");
@@ -99,7 +105,10 @@ export default function EditProduct({ id, onClose, onSaved }: { id: string | nul
         setFeatured(!!d.featured);
         setVariants(Object.fromEntries(d.variants.map((v) => [v.id, draftOf(v)])));
       })
-      .catch((err) => setError(getApiErrorMessage(err, "Couldn't load the product")));
+      .catch((err) => {
+        if (current) setError(getApiErrorMessage(err, "Couldn't load the product"));
+      });
+    return () => { current = false; };
   }, [id]);
 
   const subcategories = tree.find((c) => c.id === p?.category?.id)?.subcategories ?? [];
@@ -126,6 +135,9 @@ export default function EditProduct({ id, onClose, onSaved }: { id: string | nul
       if (shortDescription.trim() !== (p.shortDescription ?? "")) change.shortDescription = shortDescription.trim();
       if (subcategoryId && subcategoryId !== (p.subcategory?.id ?? "")) change.subcategoryId = subcategoryId;
       if (featured !== !!p.featured) change.featured = featured;
+      if (p.scalablePress && personalization !== p.scalablePress.personalization) {
+        change.scalablePressPersonalization = personalization;
+      }
       if (description.trim() !== (p.description ?? "").trim()) change.description = description.trim();
       const list = features.split(NL).map((f) => f.trim()).filter(Boolean);
       if (list.join(NL) !== (p.keyFeatures ?? []).join(NL)) change.keyFeatures = list;
@@ -217,6 +229,18 @@ export default function EditProduct({ id, onClose, onSaved }: { id: string | nul
                 </select>
               </div>
             </div>
+            {p.scalablePress?.printLayout ? (
+              <PersonalizationSettings
+                mode={personalization}
+                onChange={setPersonalization}
+                layout={p.scalablePress.printLayout}
+                uploadsEnabled={p.scalablePress.uploadsEnabled}
+                hasDefault={p.scalablePress.hasDefault}
+                name={name}
+                image={p.primaryImageUrl ?? undefined}
+                saving={saving}
+              />
+            ) : null}
             <div className="fld">
               <label htmlFor="eShort">Short description</label>
               <textarea

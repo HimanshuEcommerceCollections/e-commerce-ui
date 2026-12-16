@@ -6,6 +6,8 @@ export interface PrintArea {
   h: number;
 }
 
+export type DesignMode = "PHOTO" | "TEXT" | "BOTH";
+
 /** GET /api/personalize/products/:parentId */
 export type PersonalizeSpec =
   | { enabled: false; parentProductId: string }
@@ -13,6 +15,7 @@ export type PersonalizeSpec =
       enabled: true;
       parentProductId: string;
       vendor: string;
+      mode?: DesignMode;
       /** No standard artwork: a design is needed to buy it. */
       requiresDesign: boolean;
       uploadsEnabled: boolean;

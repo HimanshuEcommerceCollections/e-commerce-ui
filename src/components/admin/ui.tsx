@@ -236,15 +236,17 @@ export const RolePill = ({ role }: { role: string }) => (
 
 // ── Thumbnail ───────────────────────────────────────────────────────────────
 
-export function Thumb({ src }: { src: string | null }) {
+export function Thumb({ src, colorHex }: { src: string | null; colorHex?: string | null }) {
+  const hex = colorHex?.trim().replace(/^#/, "");
+  const swatch = hex && /^[0-9a-f]{6}$/i.test(hex) ? `#${hex}` : undefined;
   return (
-    <span className="thumb">
+    <span className="thumb" style={swatch ? { backgroundColor: swatch } : undefined}>
       {src ? (
         // Catalog images are arbitrary CDN URLs, so next/image's domain list doesn't apply.
         // eslint-disable-next-line @next/next/no-img-element
         <img src={src} alt="" loading="lazy" onError={(e) => e.currentTarget.remove()} />
       ) : null}
-      <Icon name="box" />
+      {!swatch ? <Icon name="box" /> : null}
     </span>
   );
 }
