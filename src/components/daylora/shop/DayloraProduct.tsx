@@ -332,7 +332,9 @@ export function DayloraProduct({ requested, initial, requestedColor, requestedSi
       live = false;
     };
   }, [parentKey]);
-  const personalizable = pzSpec?.enabled ? pzSpec : null;
+  const personalizable = pzSpec?.enabled && pzSpec.parentProductId === parentKey ? pzSpec : null;
+  const designUnavailable = !!personalizable?.requiresDesign && !personalizable.uploadsEnabled;
+  const localPreview = process.env.NODE_ENV === "development" && designUnavailable && personalizable?.vendor === "SCALABLE_PRESS";
   const clearCartError = useCallback(() => setCartError(null), []);
 
   /* ---- Not loaded / failed ---- */
@@ -452,10 +454,12 @@ export function DayloraProduct({ requested, initial, requestedColor, requestedSi
       field?.querySelector<HTMLElement>(control)?.focus({ preventScroll: true });
       return;
     }
-    if (!resolved || soldOut || adding) return;
+    if (!resolved || soldOut || adding || designUnavailable) return;
     const designer = designerRef.current;
     if (personalizable?.requiresDesign && !designer?.hasDesign()) {
-      setCartError("Add your artwork or text to personalize this product.");
+      setCartError(personalizable.mode === "TEXT" ? "Enter your text to personalize this product."
+        : personalizable.mode === "PHOTO" ? "Upload your photo to personalize this product."
+          : "Add your artwork or text to personalize this product.");
       designerBox.current?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
@@ -877,7 +881,10 @@ export function DayloraProduct({ requested, initial, requestedColor, requestedSi
 
             {personalizable && (
               <div ref={designerBox}>
+                {localPreview && <p className="pz-note">Local preview only. Storage is off, so this design can’t be saved or added to your cart.</p>}
                 <PersonalizeDesigner
+                  previewOnly={localPreview}
+                  key={`${personalizable.parentProductId}-${personalizable.mode}`}
                   ref={designerRef}
                   spec={personalizable}
                   fallbackImageUrl={images[0] ?? null}
@@ -897,7 +904,7 @@ export function DayloraProduct({ requested, initial, requestedColor, requestedSi
                   +
                 </button>
               </div>
-              <button ref={addRef} className="btn btn-primary btn-cart" disabled={soldOut || adding} onClick={addToCart}>
+              <button ref={addRef} className="btn btn-primary btn-cart" disabled={soldOut || adding || designUnavailable} onClick={addToCart}>
                 {addLabel}
               </button>
               <SaveHeart productId={shown.id} name={parent.name} className="pdp-heart" />
@@ -1173,7 +1180,7 @@ export function DayloraProduct({ requested, initial, requestedColor, requestedSi
           <strong>{parent.name}</strong>
           <span>{usd(price)}</span>
         </div>
-        <button className="btn btn-primary" tabIndex={stickyShown ? 0 : -1} disabled={soldOut || adding} onClick={addToCart}>
+        <button className="btn btn-primary" tabIndex={stickyShown ? 0 : -1} disabled={soldOut || adding || designUnavailable} onClick={addToCart}>
           {addLabel}
         </button>
       </div>

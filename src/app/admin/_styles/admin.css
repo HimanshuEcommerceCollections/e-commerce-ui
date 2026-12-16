@@ -146,6 +146,26 @@
 .dla .d-body{flex:1;overflow-y:auto;padding:var(--s-5);display:flex;flex-direction:column;gap:var(--s-5)}
 .dla .d-foot{display:flex;justify-content:flex-end;gap:var(--s-2);padding:var(--s-3) var(--s-5);border-top:1px solid var(--line)}
 .dla .d-sec h3{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);margin-bottom:var(--s-3)}
+.dla .sp-photos{display:grid;grid-template-columns:42% minmax(0,1fr);align-items:center;gap:16px}
+.dla .sp-photos>a{display:block;cursor:zoom-in;border:1px solid var(--line);border-radius:12px;overflow:hidden;aspect-ratio:1/1.1}
+.dla .sp-photos img{display:block;object-fit:contain;width:100%;height:100%}
+.dla .sp-colors{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0;max-height:156px;overflow:auto}
+.dla .sp-colors button{width:48px;height:48px;padding:3px;border:1px solid var(--line);border-radius:8px}
+.dla .sp-colors button:hover{border-color:var(--navy)}
+.dla .sp-colors button[aria-pressed=true]{border:2px solid var(--leaf);padding:2px}
+.dla .sp-personalize{display:grid;gap:10px;min-width:0;border:1px solid var(--line);border-radius:12px;padding:14px;flex-shrink:0}
+.dla .sp-personalize .sp-toggle{display:flex;align-items:center;gap:8px;font-weight:600;cursor:pointer}
+.dla .sp-inputs{display:flex;flex-wrap:wrap;gap:8px}
+.dla .sp-inputs label{display:flex;align-items:center;gap:6px;padding:8px 12px;border:1px solid var(--line);border-radius:8px;cursor:pointer;font-size:13px}
+.dla .sp-inputs .chosen{border-color:var(--leaf);background:var(--mint-50);color:var(--leaf-700)}
+.dla .sp-inputs input{accent-color:var(--leaf)}
+.dla .sp-personalize>button{justify-self:start}
+.dla .sp-preview{--white:#fff;--in-stock:var(--ok);--low-stock:var(--bad);min-width:0}
+.dla .sp-preview .pz{margin:8px 0 0;padding:12px}
+.dla .sp-preview .pz-stage{max-width:300px;margin:10px auto}
+.dla .sp-preview .pz-text input{padding:0 10px}
+.dla .sp-preview .pz-swatch{border:1px solid var(--line)}
+.dla .sp-preview .pz-upload{cursor:pointer}
 .dla .kv{display:grid;grid-template-columns:120px minmax(0,1fr);gap:var(--s-2) var(--s-4)}
 .dla .kv dt{color:var(--muted)}
 .dla .kv dd{font-weight:500;overflow-wrap:anywhere}

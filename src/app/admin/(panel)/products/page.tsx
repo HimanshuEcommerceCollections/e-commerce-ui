@@ -50,6 +50,15 @@ export default function AdminProductsPage() {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const id = url.searchParams.get("edit");
+    if (id && /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(id)) {
+      setEditing(id);
+      url.searchParams.delete("edit");
+      window.history.replaceState(window.history.state, "", url);
+    }
+  }, []);
   const [importOpen, setImportOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [skus, setSkus] = useState<number | null>(null);

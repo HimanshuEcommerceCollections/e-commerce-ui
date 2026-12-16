@@ -1,5 +1,6 @@
 "use client";
 import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { getImageProps } from "next/image";
 import personalizeService from "@/services/public/personalize.service";
 import { getApiErrorMessage } from "@/lib/apiError";
 import type { DesignPlacement, DesignSummary, PersonalizeSpec, PrintArea } from "@/types/api/personalize.types";
@@ -20,6 +21,7 @@ interface Props {
   /** Shown when the product has no mockup of its own. */
   fallbackImageUrl: string | null;
   productName: string;
+  previewOnly?: boolean;
   onChange?: (hasDesign: boolean) => void;
 }
 
@@ -34,6 +36,14 @@ const PREVIEW_SIZE = 1000;
 const TEXT_COLORS = ["#FFFFFF", "#111111", "#C8102E", "#12355B", "#16794C", "#F2A900"];
 
 const DEFAULT_PLACEMENT: DesignPlacement = { scale: 1, x: 0, y: 0, rotation: 0 };
+
+// Legacy Scalable Press photos display normally but lack the CORS headers
+// required to export a canvas. Optimize only the known supplier JPEGs.
+function mockupSource(src: string): string {
+  if (!/^https?:\/\/i1\.ooshirts\.com\/images\/lab_shirts\/[^/?#\\]+\.jpe?g$/i.test(src)) return src;
+  const https = src.replace(/^http:/i, "https:");
+  return getImageProps({ src: https, alt: "", width: 600, height: 600 }).props.src;
+}
 
 function loadImage(src: string, crossOrigin = true): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
@@ -108,7 +118,7 @@ function drawDesign(
  * file at the vendor's print size and a preview, and saves the design.
  */
 export const PersonalizeDesigner = forwardRef<PersonalizeHandle, Props>(function PersonalizeDesigner(
-  { spec, fallbackImageUrl, productName, onChange },
+  { spec, fallbackImageUrl, productName, onChange, previewOnly = false },
   ref,
 ) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -120,11 +130,13 @@ export const PersonalizeDesigner = forwardRef<PersonalizeHandle, Props>(function
   const [artName, setArtName] = useState<string | null>(null);
   const [placement, setPlacement] = useState<DesignPlacement>(DEFAULT_PLACEMENT);
   const [text, setText] = useState("");
-  const [textColor, setTextColor] = useState(TEXT_COLORS[0]);
+  const [textColor, setTextColor] = useState(spec.mockupUrl || fallbackImageUrl ? TEXT_COLORS[0] : TEXT_COLORS[1]);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<DesignSummary | null>(null);
   const [vendorPreview, setVendorPreview] = useState<string | null>(null);
 
+  const allowPhoto = spec.mode !== "TEXT";
+  const allowText = spec.mode !== "PHOTO";
   const hasDesign = !!art || text.trim() !== "";
   useEffect(() => onChange?.(hasDesign), [hasDesign, onChange]);
 
@@ -132,8 +144,10 @@ export const PersonalizeDesigner = forwardRef<PersonalizeHandle, Props>(function
   const mockupSrc = spec.mockupUrl ?? fallbackImageUrl;
   useEffect(() => {
     let live = true;
+    setMockup(null);
     if (!mockupSrc) return;
-    loadImage(mockupSrc)
+    const source = spec.vendor === "SCALABLE_PRESS" ? mockupSource(mockupSrc) : mockupSrc;
+    loadImage(source)
       .then((img) => live && (setMockup(img), setMockupExportable(true)))
       .catch(() =>
         // Without CORS headers it still shows on screen; only the uploaded preview leaves it out.
@@ -144,12 +158,19 @@ export const PersonalizeDesigner = forwardRef<PersonalizeHandle, Props>(function
     return () => {
       live = false;
     };
-  }, [mockupSrc]);
+  }, [mockupSrc, spec.vendor]);
 
   /** Canvas aspect: the mockup's, or the print area's when there is none. */
   const aspect = mockup ? mockup.naturalWidth / mockup.naturalHeight : spec.printWidth / spec.printHeight;
   /** With no mockup, the print area fills most of the panel. */
-  const area: PrintArea = useMemo(() => (mockup ? spec.area : { x: 0.06, y: 0.06, w: 0.88, h: 0.88 }), [mockup, spec.area]);
+  const area: PrintArea = useMemo(() => {
+    if (!mockup) return { x: 0.06, y: 0.06, w: 0.88, h: 0.88 };
+    if (spec.vendor !== "SCALABLE_PRESS") return spec.area;
+    // Keep the on-screen guide the same shape as the print even on portrait product photos.
+    const { x, y, w, h } = spec.area;
+    const width = Math.min(w, h * spec.printWidth / spec.printHeight / aspect);
+    return { x: x + (w - width) / 2, y, w: width, h: width * aspect * spec.printHeight / spec.printWidth };
+  }, [mockup, aspect, spec]);
 
   const draw = useCallback(
     (ctx: CanvasRenderingContext2D, w: number, h: number, opts: { guides: boolean; withMockup: boolean }) => {
@@ -187,7 +208,7 @@ export const PersonalizeDesigner = forwardRef<PersonalizeHandle, Props>(function
   useEffect(() => {
     setSaved(null);
     setVendorPreview(null);
-  }, [art, placement, text, textColor]);
+  }, [art, placement, text, textColor, mockupSrc]);
 
   /* ---- Artwork ---- */
   const pick = async (file: File | undefined) => {
@@ -203,6 +224,8 @@ export const PersonalizeDesigner = forwardRef<PersonalizeHandle, Props>(function
       setPlacement(DEFAULT_PLACEMENT);
     } catch {
       setError("We couldn't read that image. Try another file.");
+    } finally {
+      URL.revokeObjectURL(url);
     }
   };
   const clearArt = () => {
@@ -284,6 +307,7 @@ export const PersonalizeDesigner = forwardRef<PersonalizeHandle, Props>(function
   useImperativeHandle(ref, () => ({
     hasDesign: () => hasDesign,
     finalize: async () => {
+      if (previewOnly || !spec.uploadsEnabled) throw new Error("Saving designs is unavailable.");
       if (saved) return saved;
       if (!hasDesign) throw new Error("Add your artwork or text first.");
       setError(null);
@@ -312,7 +336,7 @@ export const PersonalizeDesigner = forwardRef<PersonalizeHandle, Props>(function
 
   // After saving, Gooten renders its own production mockup in the background: show it when ready.
   useEffect(() => {
-    if (!saved || saved.vendorPreviewUrl) {
+    if (spec.vendor !== "GOOTEN" || !saved || saved.vendorPreviewUrl) {
       setVendorPreview(saved?.vendorPreviewUrl ?? null);
       return;
     }
@@ -335,9 +359,9 @@ export const PersonalizeDesigner = forwardRef<PersonalizeHandle, Props>(function
       live = false;
       clearInterval(timer);
     };
-  }, [saved]);
+  }, [saved, spec.vendor]);
 
-  if (!spec.uploadsEnabled) {
+  if (!previewOnly && !spec.uploadsEnabled) {
     return (
       <section className="pz" aria-label="Personalize">
         <p className="pz-note">Personalization is unavailable right now. Please try again later.</p>
@@ -352,8 +376,10 @@ export const PersonalizeDesigner = forwardRef<PersonalizeHandle, Props>(function
         <span className="pz-tag">Printed on demand</span>
       </div>
       <p className="pz-sub">
-        Upload your artwork, drag it into place and see a live preview of your {productName.toLowerCase()}.
+        {allowPhoto && allowText ? "Upload a photo, add text or use both."
+          : allowPhoto ? "Upload a photo and drag it into position." : "Add a name or a short line and choose a color."}
         {spec.requiresDesign ? " A design is required for this product." : ""}
+        {spec.vendor === "SCALABLE_PRESS" ? " Front print placement is approximate." : ""}
       </p>
 
       <div className="pz-stage">
@@ -363,7 +389,7 @@ export const PersonalizeDesigner = forwardRef<PersonalizeHandle, Props>(function
           style={{ aspectRatio: String(aspect) }}
           role="img"
           tabIndex={art ? 0 : -1}
-          aria-label={hasDesign ? "Preview of your design. Use the arrow keys to move the artwork." : "Product preview. Add artwork to personalize it."}
+          aria-label={art ? "Preview of your design. Use the arrow keys to move the artwork." : `Print preview for ${productName}`}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={onPointerUp}
@@ -374,7 +400,7 @@ export const PersonalizeDesigner = forwardRef<PersonalizeHandle, Props>(function
       </div>
 
       <div className="pz-controls">
-        <div className="pz-row">
+        {allowPhoto && <div className="pz-row">
           <input
             ref={fileRef}
             id="pz-file"
@@ -384,7 +410,7 @@ export const PersonalizeDesigner = forwardRef<PersonalizeHandle, Props>(function
             onChange={(e) => pick(e.target.files?.[0])}
           />
           <label htmlFor="pz-file" className="btn btn-secondary pz-upload">
-            {art ? "Replace artwork" : "Upload artwork"}
+            {spec.vendor === "SCALABLE_PRESS" ? (art ? "Replace photo" : "Upload photo") : (art ? "Replace artwork" : "Upload artwork")}
           </label>
           {art && (
             <button type="button" className="pz-link" onClick={clearArt}>
@@ -392,7 +418,7 @@ export const PersonalizeDesigner = forwardRef<PersonalizeHandle, Props>(function
             </button>
           )}
           {artName && <span className="pz-file" title={artName}>{artName}</span>}
-        </div>
+        </div>}
 
         {art && (
           <>
@@ -437,11 +463,11 @@ export const PersonalizeDesigner = forwardRef<PersonalizeHandle, Props>(function
           </>
         )}
 
-        <label className="pz-field pz-text">
-          <span>Text (optional)</span>
+        {allowText && <label className="pz-field pz-text">
+          <span>{!allowPhoto && spec.requiresDesign ? "Your text (required)" : "Text (optional)"}</span>
           <input type="text" maxLength={40} value={text} placeholder="Add a name or short line" onChange={(e) => setText(e.target.value)} />
-        </label>
-        {text.trim() && (
+        </label>}
+        {allowText && text.trim() && (
           <div className="pz-colors" role="radiogroup" aria-label="Text color">
             {TEXT_COLORS.map((c) => (
               <button
