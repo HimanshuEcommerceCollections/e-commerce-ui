@@ -50,10 +50,9 @@ type QuoteResults = { context: string; rows: Record<string, QuoteResult> };
 const MAX_IMPORT_VARIANTS = 100;
 const QUOTE_CONCURRENCY = 4;
 
-function priceWithMarkup(cost: number, markup: number) {
-  const cents = Math.round(cost * 100);
+function priceWithMarkup(costCents: number, markup: number) {
   const basisPoints = Math.round(markup * 100);
-  return Math.round(cents * (10000 + basisPoints) / 10000) / 100;
+  return Math.round(costCents * (10000 + basisPoints) / 10000) / 100;
 }
 
 /** The Scalable Press integration's tab (Admin › Vendors › <name>). */
@@ -461,7 +460,7 @@ function ImportDrawer({
           let result: QuoteResult;
           try {
             const quote = (await scalablePressService.quoteVariant(id, { sku, printFileUrl: quoteArtwork || undefined }, controller.signal)).data.data;
-            result = quote ? { quote } : { error: "Scalable Press returned no quote" };
+            result = quote?.pricingProof ? { quote } : { error: "Supplier pricing quote unavailable. Try again or contact an admin." };
           } catch (err) {
             result = { error: getApiErrorMessage(err, "Couldn't quote this variant") };
           }
@@ -489,7 +488,7 @@ function ImportDrawer({
     const override = priceOverrides[variant.sku]?.trim();
     const sellingPrice = override ? Number(override) : undefined;
     if (sellingPrice !== undefined && (!Number.isFinite(sellingPrice) || sellingPrice < 0.01 || sellingPrice > 9_999_999_999.99)) return [];
-    return [{ sku: variant.sku, total: quote.total, expiresAt: quote.expiresAt, proof: quote.proof, sellingPrice }];
+    return [{ sku: variant.sku, total: quote.total, shipping: quote.shipping, expiresAt: quote.expiresAt, proof: quote.pricingProof, sellingPrice }];
   });
   const readyToImport = chosen.size > 0 && chosen.size <= MAX_IMPORT_VARIANTS && pricesForImport.length === chosen.size && validMarkup;
 
@@ -639,7 +638,7 @@ function ImportDrawer({
                     </select>
                   </div>
                   <div className="fld">
-                    <label htmlFor="sp-quote-markup">Markup on supplier total (%)</label>
+                    <label htmlFor="sp-quote-markup">Markup before supplier shipping (%)</label>
                     <input className="inp" id="sp-quote-markup" type="number" min="0" max="1000" step="0.01" value={markup} onChange={(e) => setMarkup(e.target.value)} />
                   </div>
                 </div>
@@ -679,6 +678,7 @@ function ImportDrawer({
               </p>
               {!selectedVariants.length ? <p className="sub">Select a variant to fetch its supplier quote automatically.</p> : (
                 <>
+                  <p className="sub">Margin with free shipping is estimated before payment fees and discounts.</p>
                   {selectedVariants.some((v) => activeQuotes[v.sku]?.error) ? (
                     <button type="button" className="btn btn-secondary btn-sm" onClick={() => setQuoteAttempt((n) => n + 1)}>
                       Retry quotes
@@ -698,10 +698,13 @@ function ImportDrawer({
                           const result = activeQuotes[variant.sku];
                           const quote = result?.quote;
                           const display = (value: number) => money(value, detail.currency);
-                          const suggested = quote && validMarkup ? priceWithMarkup(quote.total, markupNum).toFixed(2) : "";
-                          const override = Number(priceOverrides[variant.sku]);
-                          const belowEstimate = quote && override >= 0.01 && Math.round(override * 100) < Math.round(quote.total * 100);
-                          const warningId = `scalable-press-price-warning-${encodeURIComponent(variant.sku)}`;
+                          const supplierCents = Math.round((quote?.total ?? 0) * 100);
+                          const pricingBaseCents = supplierCents - Math.round((quote?.shipping ?? 0) * 100);
+                          const suggested = quote && validMarkup ? priceWithMarkup(pricingBaseCents, markupNum).toFixed(2) : "";
+                          const sellingPrice = priceOverrides[variant.sku] ?? suggested;
+                          const sellingCents = Math.round(Number(sellingPrice) * 100);
+                          const marginCents = quote && Number.isFinite(sellingCents) && sellingCents > 0 ? sellingCents - supplierCents : null;
+                          const marginId = `scalable-press-margin-${encodeURIComponent(variant.sku)}`;
                           return (
                             <tr key={variant.sku}>
                               <td data-label="Variant" style={{ whiteSpace: "normal" }}>{variant.name}</td>
@@ -715,6 +718,7 @@ function ImportDrawer({
                                         : `${display(quote.subtotal)} printed`}
                                     </div>
                                     <div className="sub">{display(quote.shipping)} estimated shipping · {display(quote.fees)} fees · {display(quote.tax)} estimated tax</div>
+                                    <div className="sub">{display(pricingBaseCents / 100)} before shipping</div>
                                     <div className="sub">{quote.mode === "test" ? "Test quote" : "Live quote"}</div>
                                   </td>
                                   <td data-label="Selling price">
@@ -722,11 +726,11 @@ function ImportDrawer({
                                       type="number"
                                       className="inp"
                                       aria-label={`Selling price for ${variant.name}`}
-                                      aria-describedby={belowEstimate ? warningId : undefined}
+                                      aria-describedby={marginCents !== null ? marginId : undefined}
                                       min="0.01"
                                       max="9999999999.99"
                                       step="0.01"
-                                      value={priceOverrides[variant.sku] ?? suggested}
+                                      value={sellingPrice}
                                       placeholder={suggested || "Enter markup"}
                                       onChange={(e) => setPriceOverrides((prev) => ({ ...prev, [variant.sku]: e.target.value }))}
                                       onBlur={(e) => {
@@ -738,7 +742,11 @@ function ImportDrawer({
                                         });
                                       }}
                                     />
-                                    {belowEstimate ? <div id={warningId} className="err-text">Below estimated supplier cost.</div> : null}
+                                    {marginCents !== null ? (
+                                      <div id={marginId} className={marginCents <= 0 ? "err-text" : "sub"}>
+                                        {display(marginCents / 100)} margin with free shipping
+                                      </div>
+                                    ) : null}
                                   </td>
                                 </>
                               ) : (
