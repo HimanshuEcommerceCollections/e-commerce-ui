@@ -5,6 +5,7 @@ import personalizeService from "@/services/public/personalize.service";
 import { getApiErrorMessage } from "@/lib/apiError";
 import type { DesignPlacement, DesignSummary, PersonalizeSpec, PrintArea } from "@/types/api/personalize.types";
 import "./personalize.css";
+import { flattenInk, stencil, type Ink } from "./screenInk";
 
 type EnabledSpec = Extract<PersonalizeSpec, { enabled: true }>;
 
@@ -73,7 +74,7 @@ function toBlob(canvas: HTMLCanvasElement, type: string, quality?: number): Prom
 function drawDesign(
   ctx: CanvasRenderingContext2D,
   area: { x: number; y: number; w: number; h: number },
-  art: HTMLImageElement | null,
+  art: HTMLImageElement | HTMLCanvasElement | null,
   p: DesignPlacement,
   text: { value: string; color: string },
 ) {
@@ -83,9 +84,11 @@ function drawDesign(
   ctx.clip();
   if (art) {
     // scale 1 = the artwork fits the area (contain).
-    const fit = Math.min(area.w / art.naturalWidth, area.h / art.naturalHeight);
-    const w = art.naturalWidth * fit * p.scale;
-    const h = art.naturalHeight * fit * p.scale;
+    const width = "naturalWidth" in art ? art.naturalWidth : art.width;
+    const height = "naturalHeight" in art ? art.naturalHeight : art.height;
+    const fit = Math.min(area.w / width, area.h / height);
+    const w = width * fit * p.scale;
+    const h = height * fit * p.scale;
     ctx.save();
     ctx.translate(area.x + area.w / 2 + p.x * area.w, area.y + area.h / 2 + p.y * area.h);
     ctx.rotate(((p.rotation ?? 0) * Math.PI) / 180);
@@ -109,6 +112,19 @@ function drawDesign(
     ctx.fillText(value, area.x + area.w / 2, area.y + area.h * (art ? 0.9 : 0.5));
   }
   ctx.restore();
+}
+
+function singleInkImage(img: HTMLImageElement, ink: Ink, inverted: boolean) {
+  const c = document.createElement("canvas");
+  const factor = Math.min(1, 3000 / Math.max(img.naturalWidth, img.naturalHeight));
+  c.width = Math.max(1, Math.round(img.naturalWidth * factor));
+  c.height = Math.max(1, Math.round(img.naturalHeight * factor));
+  const ctx = c.getContext("2d")!;
+  ctx.drawImage(img, 0, 0, c.width, c.height);
+  const pixels = ctx.getImageData(0, 0, c.width, c.height);
+  const count = stencil(pixels.data, ink, inverted);
+  ctx.putImageData(pixels, 0, 0);
+  return { canvas: c, count };
 }
 
 /**
@@ -137,7 +153,12 @@ export const PersonalizeDesigner = forwardRef<PersonalizeHandle, Props>(function
 
   const allowPhoto = spec.mode !== "TEXT";
   const allowText = spec.mode !== "PHOTO";
-  const hasDesign = !!art || text.trim() !== "";
+  const ink = spec.printMethod === "screenprint" ? spec.ink : undefined;
+  const [inverted, setInverted] = useState(false);
+  const mask = useMemo(() => ink && art ? singleInkImage(art, ink, inverted) : null, [ink, art, inverted]);
+  const artwork = mask?.canvas ?? art;
+  const color = ink ?? textColor;
+  const hasDesign = (!!art || text.trim() !== "") && mask?.count !== 0;
   useEffect(() => onChange?.(hasDesign), [hasDesign, onChange]);
 
   // The mockup: the product's own, else the product photo, else a plain panel.
@@ -175,11 +196,24 @@ export const PersonalizeDesigner = forwardRef<PersonalizeHandle, Props>(function
   const draw = useCallback(
     (ctx: CanvasRenderingContext2D, w: number, h: number, opts: { guides: boolean; withMockup: boolean }) => {
       ctx.clearRect(0, 0, w, h);
-      ctx.fillStyle = "#F2F4F7";
+      ctx.fillStyle = ink === "white" ? "#374151" : "#F2F4F7";
       ctx.fillRect(0, 0, w, h);
       if (mockup && opts.withMockup) ctx.drawImage(mockup, 0, 0, w, h);
       const px = { x: area.x * w, y: area.y * h, w: area.w * w, h: area.h * h };
-      drawDesign(ctx, px, art, placement, { value: text, color: textColor });
+      if (ink) {
+        // Use a separate canvas so garment pixels never enter the print mask.
+        const layer = document.createElement("canvas");
+        layer.width = Math.max(1, Math.round(px.w));
+        layer.height = Math.max(1, Math.round(px.h));
+        const surface = layer.getContext("2d")!;
+        drawDesign(surface, { x: 0, y: 0, w: layer.width, h: layer.height }, artwork, placement, { value: text, color });
+        const pixels = surface.getImageData(0, 0, layer.width, layer.height);
+        flattenInk(pixels.data, ink);
+        surface.putImageData(pixels, 0, 0);
+        ctx.drawImage(layer, px.x, px.y, px.w, px.h);
+      } else {
+        drawDesign(ctx, px, artwork, placement, { value: text, color });
+      }
       if (opts.guides) {
         ctx.save();
         ctx.setLineDash([6, 5]);
@@ -189,7 +223,7 @@ export const PersonalizeDesigner = forwardRef<PersonalizeHandle, Props>(function
         ctx.restore();
       }
     },
-    [mockup, area, art, placement, text, textColor],
+    [mockup, area, artwork, placement, text, color, ink],
   );
 
   // Live preview on screen.
@@ -208,7 +242,7 @@ export const PersonalizeDesigner = forwardRef<PersonalizeHandle, Props>(function
   useEffect(() => {
     setSaved(null);
     setVendorPreview(null);
-  }, [art, placement, text, textColor, mockupSrc]);
+  }, [artwork, placement, text, color, mockupSrc]);
 
   /* ---- Artwork ---- */
   const pick = async (file: File | undefined) => {
@@ -219,6 +253,7 @@ export const PersonalizeDesigner = forwardRef<PersonalizeHandle, Props>(function
     const url = URL.createObjectURL(file);
     try {
       const img = await loadImage(url, false);
+      setInverted(false);
       setArt(img);
       setArtName(file.name);
       setPlacement(DEFAULT_PLACEMENT);
@@ -287,8 +322,14 @@ export const PersonalizeDesigner = forwardRef<PersonalizeHandle, Props>(function
       const ctx = c.getContext("2d");
       if (!ctx) throw new Error("Your browser can't render the design");
       // Transparent background: only the artwork is printed.
-      drawDesign(ctx, { x: 0, y: 0, w, h }, art, placement, { value: text, color: textColor });
+      drawDesign(ctx, { x: 0, y: 0, w, h }, artwork, placement, { value: text, color });
+      if (ink) {
+        const pixels = ctx.getImageData(0, 0, w, h);
+        if (!flattenInk(pixels.data, ink)) throw new Error("Move your design inside the print area or add text.");
+        ctx.putImageData(pixels, 0, 0);
+      }
       const blob = await toBlob(c, "image/png");
+      if (ink && blob.size > UPLOAD_LIMIT) throw new Error("Try a simpler image for single-color printing.");
       if (blob.size <= UPLOAD_LIMIT || Math.max(w, h) * 0.8 < MIN_PRINT_SIDE) return blob;
       factor *= 0.8;
     }
@@ -376,7 +417,9 @@ export const PersonalizeDesigner = forwardRef<PersonalizeHandle, Props>(function
         <span className="pz-tag">Printed on demand</span>
       </div>
       <p className="pz-sub">
-        {allowPhoto && allowText ? "Upload a photo, add text or use both."
+        {ink ? <>This design prints in <strong>{ink} ink only</strong>. {allowPhoto
+          ? "Upload a high-contrast logo or photo. Light areas become transparent. Check the preview before adding to cart."
+          : "Enter the text to print."}</> : allowPhoto && allowText ? "Upload a photo, add text or use both."
           : allowPhoto ? "Upload a photo and drag it into position." : "Add a name or a short line and choose a color."}
         {spec.requiresDesign ? " A design is required for this product." : ""}
         {spec.vendor === "SCALABLE_PRESS" ? " Front print placement is approximate." : ""}
@@ -410,7 +453,7 @@ export const PersonalizeDesigner = forwardRef<PersonalizeHandle, Props>(function
             onChange={(e) => pick(e.target.files?.[0])}
           />
           <label htmlFor="pz-file" className="btn btn-secondary pz-upload">
-            {spec.vendor === "SCALABLE_PRESS" ? (art ? "Replace photo" : "Upload photo") : (art ? "Replace artwork" : "Upload artwork")}
+            {ink ? (art ? "Replace image" : "Upload logo or photo") : spec.vendor === "SCALABLE_PRESS" ? (art ? "Replace photo" : "Upload photo") : (art ? "Replace artwork" : "Upload artwork")}
           </label>
           {art && (
             <button type="button" className="pz-link" onClick={clearArt}>
@@ -463,11 +506,15 @@ export const PersonalizeDesigner = forwardRef<PersonalizeHandle, Props>(function
           </>
         )}
 
+        {ink && art && <>
+          <label><input type="checkbox" checked={inverted} onChange={(e) => setInverted(e.target.checked)} /> Print light areas instead of dark</label>
+          {mask?.count === 0 && <p role="alert" className="pz-error">No visible ink. Switch the light and dark areas or choose another image.</p>}
+        </>}
         {allowText && <label className="pz-field pz-text">
           <span>{!allowPhoto && spec.requiresDesign ? "Your text (required)" : "Text (optional)"}</span>
           <input type="text" maxLength={40} value={text} placeholder="Add a name or short line" onChange={(e) => setText(e.target.value)} />
         </label>}
-        {allowText && text.trim() && (
+        {!ink && allowText && text.trim() && (
           <div className="pz-colors" role="radiogroup" aria-label="Text color">
             {TEXT_COLORS.map((c) => (
               <button

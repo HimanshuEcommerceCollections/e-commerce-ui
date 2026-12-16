@@ -6,7 +6,8 @@ import type { ScalablePressPersonalization, ScalablePressPrintLayout } from "@/t
 const DesignerPreview = dynamic(() => import("@/components/daylora/shop/PersonalizeDesigner").then((m) => m.PersonalizeDesigner), { ssr: false });
 export const MODES = { PHOTO: "Photo only", TEXT: "Text only", BOTH: "Both" } as const;
 
-export function PersonalizationSettings({ mode, onChange, layout, uploadsEnabled, hasDefault, name, image, saving }: {
+export function PersonalizationSettings({ mode, onChange, layout, uploadsEnabled, hasDefault, name, image, saving, ink }: {
+  ink?: "black" | "white";
   mode: ScalablePressPersonalization;
   onChange: (value: ScalablePressPersonalization) => void;
   layout: ScalablePressPrintLayout | null;
@@ -26,7 +27,7 @@ export function PersonalizationSettings({ mode, onChange, layout, uploadsEnabled
           onChange={(e) => { onChange(e.target.checked ? "BOTH" : "OFF"); setPreview(false); }} />
         Allow customer personalization
       </label>
-      {!layout ? <p className="sub">A confirmed front DTG print area is required.</p> : mode === "OFF" ? (
+      {!layout ? <p className="sub">A confirmed front print area is required.</p> : mode === "OFF" ? (
         <p className="sub">Off for all variants. Shoppers won’t see a design editor.</p>
       ) : (
         <>
@@ -34,13 +35,15 @@ export function PersonalizationSettings({ mode, onChange, layout, uploadsEnabled
             {(Object.keys(MODES) as Array<keyof typeof MODES>).map((option) => (
               <label key={option} className={mode === option ? "chosen" : undefined}>
                 <input type="radio" name={group} value={option} checked={mode === option} onChange={() => onChange(option)} />
-                {MODES[option]}
+                {ink && option === "PHOTO" ? "Image only" : MODES[option]}
               </label>
             ))}
           </div>
           <p className="sub">
-            {mode === "BOTH" ? "Shoppers can add a photo, text or both. " : ""}
-            {hasDefault ? "If they skip personalization, the default artwork will print." : "Shoppers must add a design before adding this item to the cart."}
+            {ink ? <>One-color front print in <strong>{ink} ink</strong>. Check contrast on every variant.
+              {hasDefault && " Remove the fixed file in Scalable Press settings first."} </> : null}
+            {mode === "BOTH" ? "Shoppers can add an image, text or both. " : ""}
+            {hasDefault && !ink ? "If they skip personalization, the default artwork will print." : "Shoppers must add a design before adding this item to the cart."}
           </p>
           {!uploadsEnabled ? (
             <p className="note">Image storage is off. You can preview designs here, but shoppers can’t save them until storage is enabled.</p>
@@ -51,8 +54,9 @@ export function PersonalizationSettings({ mode, onChange, layout, uploadsEnabled
           {preview ? (
             <div className="sp-preview">
               <p className="sub">Preview only. Nothing is uploaded or saved.{!image ? " Showing the print area without a product photo." : ""}</p>
-              <DesignerPreview key={mode} productName={name} fallbackImageUrl={image ?? null} previewOnly spec={{
-                enabled: true, parentProductId: "", vendor: "SCALABLE_PRESS", mode, requiresDesign: !hasDefault,
+              <DesignerPreview key={mode + ink} productName={name} fallbackImageUrl={image ?? null} previewOnly spec={{
+                enabled: true, parentProductId: "", vendor: "SCALABLE_PRESS", mode, requiresDesign: !!ink || !hasDefault,
+                printMethod: ink ? "screenprint" : "dtg", ink,
                 uploadsEnabled: false, maxUploadBytes: 0, printWidth: layout.width, printHeight: layout.height,
                 dpi: layout.dpi, mockupUrl: null, area: layout.area,
               }} />
