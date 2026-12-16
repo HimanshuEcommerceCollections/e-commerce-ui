@@ -23,6 +23,8 @@ type Ref = { id: string; name: string };
 /** A parent product row: the variants' status when they agree, otherwise MIXED. */
 export interface AdminProductRow {
   id: string;
+  /** Public slug or SKU ID. Absent on older servers, null without a live SKU. */
+  storefrontSlug?: string | null;
   code: string;
   name: string;
   brand: string | null;
