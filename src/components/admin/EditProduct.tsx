@@ -10,6 +10,7 @@ import type { CategoryTreeNode } from "@/types/api/category.types";
 import type { ProductStatus } from "@/types/api/common.types";
 import type { AdminProductDetail, AdminProductUpdate, AdminVariant, AdminVariantUpdate } from "@/types/api/admin.types";
 import { Drawer, Icon, PRODUCT_STATUS_LABEL, StockPill, money, toast } from "./ui";
+import { StorefrontLink } from "./StorefrontLink";
 
 type VariantDraft = { price: string; mrp: string; taxRate: string; low: string; status: ProductStatus };
 
@@ -172,6 +173,7 @@ export default function EditProduct({ id, onClose, onSaved }: { id: string | nul
           <>
             <code>{p.code}</code> · {p.category?.name ?? "No category"}
             {p.subcategory ? ` › ${p.subcategory.name}` : ""}
+            <StorefrontLink product={p} />
           </>
         ) : null
       }

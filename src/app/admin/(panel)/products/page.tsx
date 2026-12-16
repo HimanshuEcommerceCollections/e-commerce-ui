@@ -8,6 +8,7 @@ import type { ProductStatus } from "@/types/api/common.types";
 import type { AdminProductRow, ProductStatusCounts } from "@/types/api/admin.types";
 import AddProduct from "@/components/admin/AddProduct";
 import EditProduct from "@/components/admin/EditProduct";
+import { StorefrontLink } from "@/components/admin/StorefrontLink";
 import ImageIssues from "@/components/admin/ImageIssues";
 import ImportDialog from "@/components/admin/ImportDialog";
 import { fileNameFrom, saveFile } from "@/components/admin/files";
@@ -309,6 +310,7 @@ export default function AdminProductsPage() {
                           <div>
                             <strong>{p.name}</strong>
                             <span className="sub">{p.code}{p.brand ? ` · ${p.brand}` : ""}</span>
+                            <StorefrontLink product={p} />
                             {p.featured || p.brokenImages ? (
                               <span className="badges">
                                 {p.featured ? <span className="pill p-info">Featured</span> : null}
