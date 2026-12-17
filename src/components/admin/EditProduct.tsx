@@ -241,7 +241,14 @@ export default function EditProduct({ id, onClose, onSaved }: { id: string | nul
             {p.scalablePress?.printLayout ? (
               <PersonalizationSettings
                 mode={personalization}
-                onChange={setPersonalization}
+                ink={p.scalablePress.ink}
+                onChange={(mode) => {
+                  if (p.scalablePress?.ink && p.scalablePress.hasDefault && mode !== "OFF") {
+                    setError("Clear fixed artwork in Scalable Press print settings before enabling customer designs.");
+                    return;
+                  }
+                  setPersonalization(mode);
+                }}
                 layout={p.scalablePress.printLayout}
                 uploadsEnabled={p.scalablePress.uploadsEnabled}
                 hasDefault={p.scalablePress.hasDefault}
