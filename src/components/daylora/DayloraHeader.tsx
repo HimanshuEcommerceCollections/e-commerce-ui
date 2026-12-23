@@ -8,7 +8,7 @@ import { DayloraIcon } from "./DayloraIcons";
 import { BRAND_NAME } from "./dayloraData";
 import { DayloraSearch } from "./DayloraSearch";
 import { BrandMark } from "./BrandMark";
-import { catalogHref, useDepartments, type Department } from "./shop/departments";
+import { catalogHref, useStockedDepartments, type Department } from "./shop/departments";
 
 /** "Shop by" column of the mega menu, per department (design TAX.shopBy; Clothing adds the denim shop). */
 const shopBy = (d: Department) => [
@@ -86,7 +86,7 @@ interface DayloraHeaderProps {
 /** Sticky header, desktop nav with the "All departments" mega menu, and the mobile drawer (FR-ST-01, FR-ST-02). */
 export function DayloraHeader({ cartCount, drawerOpen, setDrawerOpen }: DayloraHeaderProps) {
   const pathname = usePathname();
-  const departments = useDepartments();
+  const departments = useStockedDepartments() ?? [];
   const user = useAuthStore((s) => s.user);
   // Auth and cart live in localStorage: render the signed-out state until mounted to match the server HTML.
   const [mounted, setMounted] = useState(false);

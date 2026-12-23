@@ -8,7 +8,7 @@ import { track } from "@/lib/analytics";
 import { DayloraIcon } from "../DayloraIcons";
 import { ShopIconSprite } from "./ShopIcons";
 import { colorHex } from "./catalog";
-import { catalogHref, useDepartments, type Department } from "./departments";
+import { catalogHref, useDepartments, useStockedDepartments, type Department } from "./departments";
 import publicProductService from "@/services/public/product.service";
 import type { FacetOption, ProductSearchResponse } from "@/types/api/product.types";
 import { PlpCard } from "./PlpCard";
@@ -82,6 +82,7 @@ function replaceQuery(fn: (u: URLSearchParams) => void, keepPage = false) {
 export function DayloraCatalog() {
   const params = useSearchParams();
   const depts = useDepartments();
+  const stocked = useStockedDepartments() ?? [];
 
   const [per, setPer] = useState<number | null>(null);
   useEffect(() => {
@@ -818,7 +819,7 @@ export function DayloraCatalog() {
                   <div className="sugg">
                     <h3>Shop by department</h3>
                     <div>
-                      {depts.map((d) => (
+                      {stocked.map((d) => (
                         <Link key={d.slug} className="qchip" href={catalogHref({ dept: d.slug })}>
                           <DayloraIcon name={d.icon} />
                           {d.name}

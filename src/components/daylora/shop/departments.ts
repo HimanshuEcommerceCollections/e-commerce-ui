@@ -84,7 +84,14 @@ function fromTree(tree: CategoryTreeNode[]): Department[] {
     }));
 }
 
+/** Only what shoppers can buy now: departments and sections with live products. */
+const stockedTree = (tree: CategoryTreeNode[]) =>
+  tree
+    .filter((d) => d.productCount > 0)
+    .map((d) => ({ ...d, subcategories: (d.subcategories ?? []).filter((s) => s.productCount > 0) }));
+
 let cached: Department[] | null = null;
+let cachedStocked: Department[] | null = null;
 let pending: Promise<Department[]> | null = null;
 
 /** The department tree, fetched once per page load and shared by every caller. */
@@ -95,6 +102,7 @@ export function loadDepartments(): Promise<Department[]> {
     .then((res) => {
       const tree = res.data.data ?? [];
       cached = tree.length ? fromTree(tree) : FALLBACK_DEPARTMENTS;
+      cachedStocked = tree.length ? fromTree(stockedTree(tree)) : FALLBACK_DEPARTMENTS;
       return cached;
     })
     .catch(() => {
@@ -104,12 +112,28 @@ export function loadDepartments(): Promise<Department[]> {
   return pending;
 }
 
-/** Departments for rendering: the fallback first, the live tree once it arrives. */
+/** Every department, also empty ones (names, seller pages): the fallback first, the live tree once it arrives. */
 export function useDepartments(): Department[] {
   const [depts, setDepts] = useState<Department[]>(cached ?? FALLBACK_DEPARTMENTS);
   useEffect(() => {
     let live = true;
     loadDepartments().then((d) => live && setDepts(d));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return depts;
+}
+
+/**
+ * Departments for shoppers' menus: empty ones are left out until they get a
+ * live product. Null while loading; every department if the API is unreachable.
+ */
+export function useStockedDepartments(): Department[] | null {
+  const [depts, setDepts] = useState<Department[] | null>(cachedStocked);
+  useEffect(() => {
+    let live = true;
+    loadDepartments().then(() => live && setDepts(cachedStocked ?? FALLBACK_DEPARTMENTS));
     return () => {
       live = false;
     };
