@@ -108,7 +108,12 @@ export const useCartStore = create<CartState>()(
         refresh: () =>
           run(async () => {
             if (isCustomer()) return serverCart();
-            return priceGuest(get().lines);
+            const lines = get().lines;
+            const cart = await priceGuest(lines);
+            const kept = matchServer(lines, cart);
+            // Unless the cart was changed while it was being priced.
+            if (kept !== lines && get().lines === lines) set({ lines: kept });
+            return cart;
           }),
 
         add: (productId, quantity = 1, designId = null) =>
@@ -123,7 +128,7 @@ export const useCartStore = create<CartState>()(
             else lines.push(designId ? { productId, quantity: clampQty(quantity), designId } : { productId, quantity: clampQty(quantity) });
             const cart = await priceGuest(lines);
             // Keep within what's in stock, as the server cart would.
-            set({ lines: capToStock(lines, cart) });
+            set({ lines: matchServer(lines, cart) });
             return cart;
           }),
 
@@ -161,7 +166,7 @@ export const useCartStore = create<CartState>()(
             const line: CartLineInput = { productId, quantity: clampQty(quantity), ...(designId ? { designId } : {}) };
             lines.splice(Math.max(0, Math.min(index, lines.length)), 0, line);
             const cart = await priceGuest(lines);
-            set({ lines: capToStock(lines, cart) });
+            set({ lines: matchServer(lines, cart) });
             return cart;
           }),
 
@@ -201,14 +206,22 @@ export const useCartStore = create<CartState>()(
   )
 );
 
-/** Lines lowered to the stock the server reported (never below 1). */
-function capToStock(lines: CartLineInput[], cart: CartResponse | null): CartLineInput[] {
+/**
+ * Lines as the server sees them: without products deleted since (the priced
+ * cart leaves them out, but checkout would refuse the whole order over them),
+ * and lowered to the stock it reported (never below 1). The same array when
+ * nothing changes.
+ */
+function matchServer(lines: CartLineInput[], cart: CartResponse | null): CartLineInput[] {
   if (!cart) return lines;
-  const stock = new Map(cart.items.map((i) => [i.productId, i.stockQuantity]));
-  return lines.map((l) => {
-    const s = stock.get(l.productId);
-    return s !== undefined && s > 0 && l.quantity > s ? { ...l, quantity: s } : l;
-  });
+  const stock = new Map(cart.items.map((i) => [lineKey(i), i.stockQuantity]));
+  const next = lines
+    .filter((l) => stock.has(lineKey(l)))
+    .map((l) => {
+      const s = stock.get(lineKey(l))!;
+      return s > 0 && l.quantity > s ? { ...l, quantity: s } : l;
+    });
+  return next.length === lines.length && next.every((l, i) => l === lines[i]) ? lines : next;
 }
 
 function emptyCart(prev: CartResponse | null): CartResponse {
