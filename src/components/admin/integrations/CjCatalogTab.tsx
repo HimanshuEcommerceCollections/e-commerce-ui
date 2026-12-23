@@ -239,7 +239,7 @@ function ImportDrawer({ productId, sections, onClose, onImported }: { productId:
   // Suggest the subcategory that fits the department being browsed.
   useEffect(() => {
     const all = tree.flatMap((c) => c.subcategories ?? []);
-    setSubcategoryId(all.find((s) => sections.includes(s.slug))?.id ?? "");
+    setSubcategoryId(sections.map((slug) => all.find((s) => s.slug === slug)?.id).find(Boolean) ?? "");
   }, [tree, sections, productId]);
 
   const markupNum = markup.trim() === "" ? NaN : Number(markup);
@@ -250,6 +250,7 @@ function ImportDrawer({ productId, sections, onClose, onImported }: { productId:
     return { price, margin: shipping === null ? null : price - cost - shipping };
   };
   const stocked = p?.variants.filter((v) => v.available > 0) ?? [];
+  const soldOut = p?.variants.filter((v) => v.available <= 0) ?? [];
   const toggle = (vid: string, on: boolean) =>
     setSelected((s) => {
       const n = new Set(s);
@@ -350,7 +351,7 @@ function ImportDrawer({ productId, sections, onClose, onImported }: { productId:
                       <option value="">Choose…</option>
                       {tree.map((c) => (
                         <optgroup key={c.id} label={c.name}>
-                          {(c.subcategories ?? []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                          {(c.subcategories ?? []).map((s) => <option key={s.id} value={s.id}>{c.name} › {s.name}</option>)}
                         </optgroup>
                       ))}
                     </select>
@@ -414,7 +415,7 @@ function ImportDrawer({ productId, sections, onClose, onImported }: { productId:
                   </tr>
                 </thead>
                 <tbody>
-                  {p.variants.map((v) => {
+                  {[...stocked, ...soldOut].map((v) => {
                     const f = figures(v.cost);
                     return (
                       <tr key={v.vid}>
