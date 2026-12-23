@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import cjService from "@/services/admin/cj.service";
 import { getApiErrorMessage } from "@/lib/apiError";
-import type { CjOrderRow, CjShipOption, CjSubmission } from "@/types/api/cj.types";
+import type { CjOrderRow, CjParcel, CjSubmission } from "@/types/api/cj.types";
 import { Icon, OrderPill, StatusPill, money, toast, whenText } from "@/components/admin/ui";
 
 /** Our own states (SENDING…PAYMENT_UNKNOWN) and CJ's. */
@@ -24,13 +24,13 @@ const STATE: Record<string, [string, string]> = {
   CANCELLED: ["Cancelled", "p-grey"],
   TRASH: ["Deleted at CJ", "p-grey"],
 };
-const RESENDABLE = ["FAILED", "CANCELLED", "TRASH", "UNKNOWN"];
+const CLOSED = ["FAILED", "CANCELLED", "TRASH"];
 const UNPAID = ["CREATED", "IN_CART", "UNPAID"];
 
 export default function CjOrdersTab({ testMode, walletPayments, onSent }: { testMode: boolean; walletPayments: boolean; onSent: () => void }) {
   const [rows, setRows] = useState<CjOrderRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [options, setOptions] = useState<Record<string, CjShipOption[]>>({});
+  const [options, setOptions] = useState<Record<string, CjParcel[]>>({});
   const [method, setMethod] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState<string | null>(null);
 
@@ -60,11 +60,12 @@ export default function CjOrdersTab({ testMode, walletPayments, onSent }: { test
   };
   const quote = (o: CjOrderRow) =>
     run(o, async () => {
-      const list = (await cjService.shippingOptions(o.orderId)).data.data ?? [];
-      setOptions((m) => ({ ...m, [o.orderId]: list }));
-      if (!list.length) throw new Error("CJ offers no shipping for this order");
-      setMethod((m) => ({ ...m, [o.orderId]: list[0].name }));
-      return `${list.length} shipping method${list.length === 1 ? "" : "s"} offered`;
+      const parcels = (await cjService.shippingOptions(o.orderId)).data.data?.parcels ?? [];
+      if (!parcels.length || parcels.some((p) => !p.options.length)) throw new Error("CJ offers no shipping for this order");
+      setOptions((m) => ({ ...m, [o.orderId]: parcels }));
+      if (parcels.length > 1) return `Ships as ${parcels.length} parcels from different CJ warehouses`;
+      setMethod((m) => ({ ...m, [o.orderId]: parcels[0].options[0].name }));
+      return `${parcels[0].options.length} shipping method${parcels[0].options.length === 1 ? "" : "s"} offered`;
     });
   const send = (o: CjOrderRow) => {
     const what = testMode ? "as a SANDBOX order (not charged or shipped)" : "as a LIVE order. It is created unpaid; CJ ships it once paid";
@@ -72,7 +73,8 @@ export default function CjOrdersTab({ testMode, walletPayments, onSent }: { test
     run(o, async () => {
       const d = (await cjService.submitOrder(o.orderId, method[o.orderId])).data.data!;
       onSent();
-      return `Created at CJ as ${d.vendorOrderId}`;
+      setOptions((m) => ({ ...m, [o.orderId]: [] }));
+      return d.length > 1 ? `Created at CJ as ${d.length} parcels` : `Created at CJ as ${d[0].vendorOrderId}`;
     });
   };
   const act = (o: CjOrderRow, s: CjSubmission, action: "pay" | "refresh" | "cancel" | "shipment", confirm?: string) => {
@@ -96,22 +98,21 @@ export default function CjOrdersTab({ testMode, walletPayments, onSent }: { test
               <th>CJ items</th>
               <th>Order status</th>
               <th>CJ</th>
-              <th />
             </tr>
           </thead>
           <tbody>
             {rows === null ? (
-              <tr className="loading-row"><td colSpan={6}>Loading orders…</td></tr>
+              <tr className="loading-row"><td colSpan={5}>Loading orders…</td></tr>
             ) : error ? (
-              <tr className="empty-row"><td colSpan={6}><span className="err-text">{error}</span></td></tr>
+              <tr className="empty-row"><td colSpan={5}><span className="err-text">{error}</span></td></tr>
             ) : !rows.length ? (
-              <tr className="empty-row"><td colSpan={6}>No orders with CJ products yet.</td></tr>
+              <tr className="empty-row"><td colSpan={5}>No orders with CJ products yet.</td></tr>
             ) : (
               rows.map((o) => {
-                const s = o.submission;
                 const off = busy !== null;
-                const canSend = ["PAID", "CONFIRMED"].includes(o.status) && (!s || RESENDABLE.includes(s.status) || s.testMode !== testMode);
-                const offered = options[o.orderId];
+                const canSend = o.unsent && ["PAID", "CONFIRMED"].includes(o.status);
+                const parcels = options[o.orderId] ?? [];
+                const unclear = o.submissions.some((s) => s.status === "UNKNOWN");
                 return (
                   <tr key={o.orderId}>
                     <td>
@@ -124,80 +125,36 @@ export default function CjOrdersTab({ testMode, walletPayments, onSent }: { test
                       {o.shippingMethod === "EXPRESS" ? <span className="pill p-warn" title="Pick a fast enough CJ method; the cheapest is used otherwise">Customer paid for Express</span> : null}
                     </td>
                     <td className="sub" style={{ whiteSpace: "normal", minWidth: 200 }}>
-                      {o.items.map((i) => <div key={i.sku}>{i.quantity} × {i.productName}{i.variantName ? ` (${i.variantName})` : ""}</div>)}
+                      {o.items.map((i) => <div key={i.id}>{i.quantity} × {i.productName}{i.variantName ? ` (${i.variantName})` : ""}</div>)}
                     </td>
                     <td><OrderPill status={o.status} /></td>
-                    <td style={{ whiteSpace: "normal", minWidth: 220, maxWidth: 300 }}>
-                      {!s ? (
-                        <span className="pill p-grey">Not sent</span>
-                      ) : (
-                        <>
-                          <StatusPill map={STATE} status={s.status} />
-                          {s.vendorOrderId ? (
-                            <div className="sub">
-                              <code>{s.vendorOrderId}</code>{s.testMode ? " · sandbox" : ""}
-                              <br />
-                              {s.shipMethod}{s.orderAmount != null ? ` · ${money(s.orderAmount)}` : ""}
+                    <td style={{ whiteSpace: "normal", minWidth: 340 }}>
+                      {o.submissions.length === 0 ? <span className="pill p-grey">Not sent</span> : null}
+                      {o.submissions.map((s) => (
+                        <Submission key={s.id} o={o} s={s} off={off} walletPayments={walletPayments} act={act} />
+                      ))}
+                      {canSend ? (
+                        <div style={{ marginTop: 8 }}>
+                          {parcels.length > 1 ? (
+                            <div className="sub" style={{ marginBottom: 8 }}>
+                              Ships as {parcels.length} parcels, {money(parcels.reduce((n, p) => n + p.options[0].price, 0))} in total:
+                              {parcels.map((p, i) => <div key={i}>{i + 1}. {p.items.join(", ")} · {p.options[0].name} {money(p.options[0].price)}</div>)}
                             </div>
                           ) : null}
-                          {s.trackingNumber ? (
-                            <div className="sub">
-                              {s.carrier}{" "}
-                              {s.trackingUrl && /^https?:/i.test(s.trackingUrl) ? <a className="link" href={s.trackingUrl} target="_blank" rel="noreferrer">{s.trackingNumber}</a> : s.trackingNumber}
-                              {s.trackingStatus ? ` · ${s.trackingStatus}` : ""}
-                            </div>
-                          ) : null}
-                          {s.error ? <div className="sub err-text">{s.error}</div> : null}
-                          {s.notes?.map((n) => <div key={n} className="sub">{n}</div>)}
-                        </>
-                      )}
-                    </td>
-                    <td>
-                      <div className="actrow" style={{ justifyContent: "flex-end", gap: 6, flexWrap: "wrap" }}>
-                        {s?.vendorOrderId ? (
-                          <>
-                            <button className="btn btn-sm btn-secondary" disabled={off} onClick={() => act(o, s, "refresh")}>
-                              <Icon name="refresh" />
-                              Refresh
-                            </button>
-                            {UNPAID.includes(s.status) && (s.testMode || walletPayments) ? (
-                              <button
-                                className="btn btn-sm btn-primary"
-                                disabled={off}
-                                onClick={() => act(o, s, "pay", s.testMode ? "Simulate payment of this sandbox order? Nothing is charged." : `Pay ${money(s.orderAmount)} from the CJ balance for ${o.orderNumber}? This spends real money.`)}
-                              >
-                                {s.testMode ? "Simulate payment" : "Pay from CJ balance"}
-                              </button>
-                            ) : null}
-                            {["CREATED", "IN_CART"].includes(s.status) ? (
-                              <button className="btn btn-sm btn-secondary" disabled={off} onClick={() => act(o, s, "cancel", `Delete CJ order ${s.vendorOrderId}?`)}>Delete at CJ</button>
-                            ) : null}
-                            {s.trackingNumber && ["PAID", "CONFIRMED"].includes(o.status) ? (
-                              <button
-                                className="btn btn-sm btn-secondary"
-                                disabled={off}
-                                onClick={() => act(o, s, "shipment", `Mark ${o.orderNumber} as shipped with ${s.testMode ? "SANDBOX " : ""}tracking ${s.trackingNumber}? The customer is emailed.`)}
-                              >
-                                Mark order shipped
-                              </button>
-                            ) : null}
-                          </>
-                        ) : null}
-                        {canSend ? (
-                          <>
-                            {offered?.length ? (
+                          <div className="actrow" style={{ gap: 6, flexWrap: "wrap" }}>
+                            {parcels.length === 1 ? (
                               <select className="sel" aria-label={`Shipping for ${o.orderNumber}`} value={method[o.orderId] ?? ""} onChange={(e) => setMethod((m) => ({ ...m, [o.orderId]: e.target.value }))}>
-                                {offered.map((x) => <option key={x.name} value={x.name}>{x.name} · {money(x.price)}{x.days ? ` · ${x.days} days` : ""}</option>)}
+                                {parcels[0].options.map((x) => <option key={x.name} value={x.name}>{x.name} · {money(x.price)}{x.days ? ` · ${x.days} days` : ""}</option>)}
                               </select>
-                            ) : s?.status !== "UNKNOWN" ? (
+                            ) : parcels.length === 0 && !unclear ? (
                               <button className="btn btn-sm btn-secondary" disabled={off} onClick={() => quote(o)}>Get shipping</button>
                             ) : null}
                             <button className="btn btn-sm btn-primary" disabled={off} onClick={() => send(o)}>
-                              {busy === o.orderId ? "Working…" : s?.status === "UNKNOWN" ? "Send again (same order)" : "Send to CJ"}
+                              {busy === o.orderId ? "Working…" : unclear ? "Send again (same order)" : o.submissions.some((s) => s.vendorOrderId && s.testMode === testMode && !CLOSED.includes(s.status)) ? "Send the rest to CJ" : "Send to CJ"}
                             </button>
-                          </>
-                        ) : null}
-                      </div>
+                          </div>
+                        </div>
+                      ) : null}
                     </td>
                   </tr>
                 );
@@ -207,5 +164,74 @@ export default function CjOrdersTab({ testMode, walletPayments, onSent }: { test
         </table>
       </div>
     </>
+  );
+}
+
+/** One CJ order: its state, tracking and what can be done with it. */
+function Submission({
+  o,
+  s,
+  off,
+  walletPayments,
+  act,
+}: {
+  o: CjOrderRow;
+  s: CjSubmission;
+  off: boolean;
+  walletPayments: boolean;
+  act: (o: CjOrderRow, s: CjSubmission, action: "pay" | "refresh" | "cancel" | "shipment", confirm?: string) => void;
+}) {
+  const several = o.submissions.length > 1;
+  const items = o.items.filter((i) => s.itemIds.includes(i.id)).map((i) => i.productName);
+  return (
+    <div style={{ marginBottom: 12 }}>
+      <StatusPill map={STATE} status={s.status} />
+      {several ? <div className="sub">Parcel {s.parcel}: {items.join(", ")}</div> : null}
+      {s.vendorOrderId ? (
+        <div className="sub">
+          <code>{s.vendorOrderId}</code>{s.testMode ? " · sandbox" : ""}
+          <br />
+          {s.shipMethod}{s.orderAmount != null ? ` · ${money(s.orderAmount)}` : ""}
+        </div>
+      ) : null}
+      {s.trackingNumber ? (
+        <div className="sub">
+          {s.carrier}{" "}
+          {s.trackingUrl && /^https?:/i.test(s.trackingUrl) ? <a className="link" href={s.trackingUrl} target="_blank" rel="noreferrer">{s.trackingNumber}</a> : s.trackingNumber}
+          {s.trackingStatus ? ` · ${s.trackingStatus}` : ""}
+        </div>
+      ) : null}
+      {s.error ? <div className="sub err-text">{s.error}</div> : null}
+      {s.notes?.map((n) => <div key={n} className="sub">{n}</div>)}
+      {s.vendorOrderId && !CLOSED.includes(s.status) ? (
+        <div className="actrow" style={{ gap: 6, flexWrap: "wrap", marginTop: 6 }}>
+          <button className="btn btn-sm btn-secondary" disabled={off} onClick={() => act(o, s, "refresh")}>
+            <Icon name="refresh" />
+            Refresh
+          </button>
+          {UNPAID.includes(s.status) && (s.testMode || walletPayments) ? (
+            <button
+              className="btn btn-sm btn-primary"
+              disabled={off}
+              onClick={() => act(o, s, "pay", s.testMode ? "Simulate payment of this sandbox order? Nothing is charged." : `Pay ${money(s.orderAmount)} from the CJ balance for ${o.orderNumber}? This spends real money.`)}
+            >
+              {s.testMode ? "Simulate payment" : "Pay from CJ balance"}
+            </button>
+          ) : null}
+          {["CREATED", "IN_CART"].includes(s.status) ? (
+            <button className="btn btn-sm btn-secondary" disabled={off} onClick={() => act(o, s, "cancel", `Delete CJ order ${s.vendorOrderId}?`)}>Delete at CJ</button>
+          ) : null}
+          {s.trackingNumber && ["PAID", "CONFIRMED"].includes(o.status) ? (
+            <button
+              className="btn btn-sm btn-secondary"
+              disabled={off}
+              onClick={() => act(o, s, "shipment", `Mark the whole order ${o.orderNumber} as shipped with ${s.testMode ? "SANDBOX " : ""}tracking ${s.trackingNumber}? The customer is emailed.`)}
+            >
+              Mark order shipped
+            </button>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
   );
 }

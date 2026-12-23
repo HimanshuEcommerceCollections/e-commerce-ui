@@ -96,6 +96,12 @@ export interface CjShipOption {
   days: string | null;
 }
 
+/** What CJ ships from one warehouse. */
+export interface CjParcel {
+  items: string[];
+  options: CjShipOption[];
+}
+
 export interface CjImportRequest {
   subcategoryId: string;
   markupPercent: number;
@@ -147,6 +153,9 @@ export interface CjSubmission {
   error: string | null;
   submittedBy: string | null;
   syncedAt: string | null;
+  /** 1, 2… when CJ ships the order from several warehouses. */
+  parcel: number;
+  itemIds: string[];
   orderNumber?: string;
   orderAmount?: number | null;
   trackingNumber?: string;
@@ -167,7 +176,9 @@ export interface CjOrderRow {
   total: number;
   recipient: string;
   shipTo: string;
-  items: Array<{ productName: string; variantName: string | null; sku: string; quantity: number; imageUrl: string | null }>;
-  submission: CjSubmission | null;
-  attempts: CjSubmission[];
+  items: Array<{ id: string; productName: string; variantName: string | null; sku: string; quantity: number; imageUrl: string | null }>;
+  /** The open CJ orders by parcel, else the last attempt. */
+  submissions: CjSubmission[];
+  /** Something in it is still to be sent to CJ. */
+  unsent: boolean;
 }

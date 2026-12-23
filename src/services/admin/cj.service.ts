@@ -8,6 +8,7 @@ import type {
   CjLink,
   CjOrderRow,
   CjProductDetail,
+  CjParcel,
   CjShipOption,
   CjStatus,
   CjSubmission,
@@ -33,9 +34,9 @@ const cjService = {
   /** As many products as fit in one request; call again with its `before` while `remaining` is above 0. */
   syncAll: (before?: string) => api.post<ApiResponse<CjSyncRun>>(`${BASE}/sync`, { before }),
   orders: () => api.get<ApiResponse<CjOrderRow[]>>(`${BASE}/orders`),
-  shippingOptions: (orderId: string) => api.get<ApiResponse<CjShipOption[]>>(`${BASE}/orders/${orderId}/shipping`),
+  shippingOptions: (orderId: string) => api.get<ApiResponse<{ parcels: CjParcel[] }>>(`${BASE}/orders/${orderId}/shipping`),
   submitOrder: (orderId: string, shipMethod?: string) =>
-    api.post<ApiResponse<CjSubmission>>(`${BASE}/orders/${orderId}/submit`, { shipMethod }),
+    api.post<ApiResponse<CjSubmission[]>>(`${BASE}/orders/${orderId}/submit`, { shipMethod }),
   submission: (id: string, action: "pay" | "refresh" | "cancel" | "shipment") =>
     api.post<ApiResponse<CjSubmission>>(`${BASE}/submissions/${id}/${action}`),
   setWebhooks: (body: { enabled: boolean; callbackUrl: string }) => api.post<ApiResponse<unknown>>(`${BASE}/webhooks`, body),
