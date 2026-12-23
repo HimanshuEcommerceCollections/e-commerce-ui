@@ -53,6 +53,7 @@ const DEPT_FACETS: Record<string, { gLabel: string; facets: FacetKey[] }> = {
   "toys-kids": { gLabel: "Section", facets: ["type", "price", "brand", "age"] },
   "sports-fitness": { gLabel: "Section", facets: ["type", "price", "brand", "color", "activity"] },
   lifestyle: { gLabel: "Section", facets: ["type", "price", "brand", "occasion"] },
+  "pet-care": { gLabel: "Pet", facets: ["type", "size", "color", "price", "brand"] },
 };
 const OTHER_DEPT = { gLabel: "Section", facets: ["type", "price", "brand", "color"] as FacetKey[] };
 const ALL_CFG = { gLabel: "Section", facets: ["d", "price", "brand"] as FacetKey[] };
@@ -135,7 +136,7 @@ export const TYPE_ICON: Record<string, string> = {
 /** Department card tints for products without a photo (design DEPT_TINT). */
 export const DEPT_TINT: Record<string, string> = {
   footwear: "#E9E4DE", electronics: "#DCE3EC", "home-kitchen": "#ECE6DC", grocery: "#E4EEDC", beauty: "#F1E3E4",
-  "books-stationery": "#E6E3EF", "toys-kids": "#F3ECD6", "sports-fitness": "#DCEBE6", lifestyle: "#EFE4DA",
+  "books-stationery": "#E6E3EF", "toys-kids": "#F3ECD6", "sports-fitness": "#DCEBE6", lifestyle: "#EFE4DA", "pet-care": "#E3E9DC",
 };
 
 /* --------------------------------------------------------------- legacy */

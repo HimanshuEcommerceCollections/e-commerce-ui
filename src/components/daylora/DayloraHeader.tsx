@@ -66,6 +66,10 @@ const TAX_TYPES: Record<string, Record<string, string[]>> = {
     gifts: ["Gift sets", "Seasonal", "Party supplies"],
     everyday: ["Bags & travel", "Pet supplies", "Candles & home fragrance"],
   },
+  "pet-care": {
+    dogs: ["Collars & leashes", "Toys", "Beds", "Clothing"],
+    cats: ["Toys", "Beds & houses", "Grooming"],
+  },
 };
 
 const sectionTypes = (d: Department, s: Department["sections"][number]) =>

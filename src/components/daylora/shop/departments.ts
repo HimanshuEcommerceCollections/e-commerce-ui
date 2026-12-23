@@ -36,6 +36,7 @@ const ICONS: Record<string, string> = {
   "toys-kids": "blocks",
   "sports-fitness": "dumbbell",
   lifestyle: "gift",
+  "pet-care": "paw",
 };
 
 const SHORT_NAMES: Record<string, string> = {
@@ -66,6 +67,7 @@ export const FALLBACK_DEPARTMENTS: Department[] = [
   fallback("Toys & Kids", "toys-kids", [["Toys", "toys-kids-toys"], ["Kids & baby", "toys-kids-kids-baby"]]),
   fallback("Sports & Fitness", "sports-fitness", [["Fitness", "sports-fitness-fitness"], ["Outdoors", "sports-fitness-outdoors"]]),
   fallback("Lifestyle", "lifestyle", [["Gifts", "lifestyle-gifts"], ["Everyday", "lifestyle-everyday"]]),
+  fallback("Pet Care", "pet-care", [["Dogs", "pet-care-dogs"], ["Cats", "pet-care-cats"], ["Other pets", "pet-care-other"]]),
 ];
 
 function fromTree(tree: CategoryTreeNode[]): Department[] {

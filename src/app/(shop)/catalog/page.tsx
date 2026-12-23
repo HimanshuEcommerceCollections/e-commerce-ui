@@ -14,6 +14,7 @@ const DEPTS: Record<string, string> = {
   "toys-kids": "Toys & Kids",
   "sports-fitness": "Sports & Fitness",
   lifestyle: "Lifestyle",
+  "pet-care": "Pet Care",
 };
 
 type Props = { searchParams: Record<string, string | string[] | undefined> };
