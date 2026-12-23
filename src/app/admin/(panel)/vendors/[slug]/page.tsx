@@ -7,6 +7,7 @@ import { getApiErrorMessage } from "@/lib/apiError";
 import type { ConnectionResult, Integration, IntegrationNavItem } from "@/types/api/integration.types";
 import { Icon, usePageTitle, whenText } from "@/components/admin/ui";
 import { useAdminSession } from "@/components/admin/useAdminSession";
+import CjPanel from "@/components/admin/integrations/CjPanel";
 import GootenPanel from "@/components/admin/integrations/GootenPanel";
 import ScalablePressPanel from "@/components/admin/integrations/ScalablePressPanel";
 
@@ -40,6 +41,7 @@ export default function VendorTabPage() {
   }
   if (item.provider === "GOOTEN") return <GootenPanel name={item.name} />;
   if (item.provider === "SCALABLE_PRESS") return <ScalablePressPanel name={item.name} />;
+  if (item.provider === "CJ_DROPSHIPPING") return <CjPanel name={item.name} />;
   return <CustomPanel item={item} />;
 }
 

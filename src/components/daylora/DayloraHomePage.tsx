@@ -13,7 +13,7 @@ import { DayloraDeals } from "./DayloraDeals";
 import { DayloraTrust } from "./DayloraTrust";
 import { DayloraReviews } from "./DayloraReviews";
 import type { AddToCart } from "./DayloraProductCard";
-import { catalogHref, useDepartments } from "./shop/departments";
+import { catalogHref, useStockedDepartments } from "./shop/departments";
 import { NEW_ARRIVALS, searchProducts, toCard, type CardModel } from "./shop/storefrontCards";
 
 const FEATURED_SIZE = 5;
@@ -55,7 +55,7 @@ async function loadRails(): Promise<Rails> {
 
 /** Homepage content (FR-ST-01); the shell (header, nav, footer) comes from the storefront layout. */
 export function DayloraHomePage() {
-  const departments = useDepartments();
+  const departments = useStockedDepartments();
   const addToCart = useCartStore((s) => s.add);
   const [data, setData] = useState<Rails | null>(null);
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);

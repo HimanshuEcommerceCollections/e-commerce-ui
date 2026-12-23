@@ -591,6 +591,8 @@ function CheckoutForm({
         setPromoCode(null);
         setPromo(null);
       }
+      // Express was chosen before, but something in the cart can't ship that way.
+      if (q && !q.shippingOptions.some((o) => o.method === method)) setMethod("STANDARD");
       setQuote(q);
       if (q) onTotal({ amount: q.grandTotal, currency: q.currency });
     } catch (e) {
@@ -1268,7 +1270,7 @@ function CheckoutForm({
                   )}
                 </>
               )}
-              <p className="ship-to-note"><DayloraIcon name="truck" />We ship to all 50 states and DC. No P.O. boxes for Express.</p>
+              <p className="ship-to-note"><DayloraIcon name="truck" />We ship to all 50 states and DC.{options.some((o) => o.method === "EXPRESS") ? " No P.O. boxes for Express." : ""}</p>
             </section>
 
             {/* 3. DELIVERY */}

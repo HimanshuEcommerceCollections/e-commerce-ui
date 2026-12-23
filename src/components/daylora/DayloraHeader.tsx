@@ -8,7 +8,7 @@ import { DayloraIcon } from "./DayloraIcons";
 import { BRAND_NAME } from "./dayloraData";
 import { DayloraSearch } from "./DayloraSearch";
 import { BrandMark } from "./BrandMark";
-import { catalogHref, useDepartments, type Department } from "./shop/departments";
+import { catalogHref, useStockedDepartments, type Department } from "./shop/departments";
 
 /** "Shop by" column of the mega menu, per department (design TAX.shopBy; Clothing adds the denim shop). */
 const shopBy = (d: Department) => [
@@ -18,8 +18,8 @@ const shopBy = (d: Department) => [
   { t: "Best sellers", href: catalogHref({ dept: d.slug, sort: "pop" }) },
 ];
 
-/** Only Clothing's sections (Women, Men) get a "Shop all {section}" link, as in the design. */
-const hasSectionAll = (d: Department) => d.slug === "clothing";
+/** Sections by gender (Women, Men) get a "Shop all {section}" link, as in the design. */
+const hasSectionAll = (d: Department) => d.slug === "clothing" || d.slug === "footwear";
 
 /**
  * The design's product types per section (TAX), shown while a section has no
@@ -29,6 +29,10 @@ const TAX_TYPES: Record<string, Record<string, string[]>> = {
   clothing: {
     women: ["Tops", "Dresses", "Bottoms", "Sweaters & hoodies", "Jackets & coats", "Activewear", "Sleep & lounge"],
     men: ["T-shirts & polos", "Shirts", "Jeans", "Pants & shorts", "Sweaters & hoodies", "Jackets & coats", "Activewear"],
+  },
+  footwear: {
+    women: ["Sneakers", "Boots", "Sandals", "Flats & heels", "Slippers"],
+    men: ["Sneakers", "Boots", "Sandals", "Dress shoes", "Slippers"],
   },
   electronics: {
     "audio & smart tech": ["Headphones & earbuds", "Speakers", "Smart home", "Wearables"],
@@ -62,6 +66,10 @@ const TAX_TYPES: Record<string, Record<string, string[]>> = {
     gifts: ["Gift sets", "Seasonal", "Party supplies"],
     everyday: ["Bags & travel", "Pet supplies", "Candles & home fragrance"],
   },
+  "pet-care": {
+    dogs: ["Collars & leashes", "Toys", "Beds", "Clothing"],
+    cats: ["Toys", "Beds & houses", "Grooming"],
+  },
 };
 
 const sectionTypes = (d: Department, s: Department["sections"][number]) =>
@@ -78,7 +86,7 @@ interface DayloraHeaderProps {
 /** Sticky header, desktop nav with the "All departments" mega menu, and the mobile drawer (FR-ST-01, FR-ST-02). */
 export function DayloraHeader({ cartCount, drawerOpen, setDrawerOpen }: DayloraHeaderProps) {
   const pathname = usePathname();
-  const departments = useDepartments();
+  const departments = useStockedDepartments() ?? [];
   const user = useAuthStore((s) => s.user);
   // Auth and cart live in localStorage: render the signed-out state until mounted to match the server HTML.
   const [mounted, setMounted] = useState(false);

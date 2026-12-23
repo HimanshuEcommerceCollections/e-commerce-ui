@@ -11,7 +11,7 @@ import { getPromoCode, setPromoCode } from "@/lib/promo";
 import { lineKey, type CartItemResponse } from "@/types/api/cart.types";
 import { DayloraIcon } from "../DayloraIcons";
 import { baseProductName, usd } from "./catalog";
-import { catalogHref, useDepartments } from "./departments";
+import { catalogHref, useStockedDepartments } from "./departments";
 import { fieldError } from "./checkoutShared";
 import { PlpCard } from "./PlpCard";
 import { toCard, type CardModel } from "./storefrontCards";
@@ -58,7 +58,7 @@ export function DayloraCart() {
   const syncFromStorage = useCartStore((s) => s.syncFromStorage);
   const userEmail = useAuthStore((s) => (s.user?.role === "ROLE_CUSTOMER" ? s.user.email : undefined));
   const config = useStoreConfig();
-  const departments = useDepartments();
+  const departments = useStockedDepartments() ?? [];
 
   const [failed, setFailed] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);

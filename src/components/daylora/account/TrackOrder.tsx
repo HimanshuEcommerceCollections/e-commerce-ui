@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Fragment, useEffect, useRef, useState, type FormEvent } from "react";
 import { useSearchParams } from "next/navigation";
 import { DayloraIcon } from "../DayloraIcons";
 import orderService from "@/services/order.service";
@@ -62,7 +62,6 @@ export function TrackOrder() {
   }
 
   const h = order ? headline(order) : null;
-  const shipment = order?.shipments[0];
 
   return (
     <main id="main" className="cx pg trk">
@@ -140,12 +139,13 @@ export function TrackOrder() {
                   </h2>
                   <p>
                     Order <span className="mono">{order.orderNumber}</span>
-                    {shipment && (
-                      <>
+                    {/* Items from different warehouses travel as separate parcels. */}
+                    {order.shipments.map((s, i) => (
+                      <Fragment key={s.id ?? i}>
                         {" "}
-                        · <TrackingRef shipment={shipment} />
-                      </>
-                    )}
+                        · <TrackingRef shipment={s} />
+                      </Fragment>
+                    ))}
                   </p>
                 </div>
                 {h.line && <p className="oc-sub trk-line">{h.line}</p>}

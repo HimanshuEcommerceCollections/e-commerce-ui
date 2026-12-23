@@ -68,6 +68,7 @@ export default function EditProduct({ id, onClose, onSaved }: { id: string | nul
   const [features, setFeatures] = useState("");
   const [subcategoryId, setSubcategoryId] = useState("");
   const [featured, setFeatured] = useState(false);
+  const [express, setExpress] = useState(false);
   const [personalization, setPersonalization] = useState<ScalablePressPersonalization>("OFF");
   const [variants, setVariants] = useState<Record<string, VariantDraft>>({});
   const [tree, setTree] = useState<CategoryTreeNode[]>(treeCache ?? []);
@@ -105,6 +106,7 @@ export default function EditProduct({ id, onClose, onSaved }: { id: string | nul
         setFeatures((d.keyFeatures ?? []).join(NL));
         setSubcategoryId(d.subcategory?.id ?? "");
         setFeatured(!!d.featured);
+        setExpress(!!d.expressShipping);
         setVariants(Object.fromEntries(d.variants.map((v) => [v.id, draftOf(v)])));
       })
       .catch((err) => {
@@ -143,6 +145,7 @@ export default function EditProduct({ id, onClose, onSaved }: { id: string | nul
       if (shortDescription.trim() !== (p.shortDescription ?? "")) change.shortDescription = shortDescription.trim();
       if (subcategoryId && subcategoryId !== (p.subcategory?.id ?? "")) change.subcategoryId = subcategoryId;
       if (featured !== !!p.featured) change.featured = featured;
+      if (express !== !!p.expressShipping) change.expressShipping = express;
       if (p.scalablePress && personalization !== p.scalablePress.personalization) {
         change.scalablePressPersonalization = personalization;
       }
@@ -280,6 +283,11 @@ export default function EditProduct({ id, onClose, onSaved }: { id: string | nul
               <input type="checkbox" checked={featured} onChange={(e) => setFeatured(e.target.checked)} />
               Featured on the homepage
             </label>
+            <label className="switch">
+              <input type="checkbox" checked={express} onChange={(e) => setExpress(e.target.checked)} />
+              Offer Express shipping
+            </label>
+            <span className="hint">Only if it can arrive within the store&apos;s Express time. Checkout offers Express when every item in the cart has this on.</span>
           </div>
 
           <div className="d-sec">

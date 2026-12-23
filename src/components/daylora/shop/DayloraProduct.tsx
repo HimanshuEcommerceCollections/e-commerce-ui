@@ -97,6 +97,7 @@ function fitTip(fit: string | undefined, type: string | null) {
 /** Return conditions by department (design). */
 function returnNote(dept: string | null | undefined) {
   if (dept === "clothing") return { short: "Unworn, with tags attached", long: "Items must be unworn with tags attached." };
+  if (dept === "footwear") return { short: "Unworn, in the original box", long: "Shoes must be unworn and in their original box." };
   if (dept === "grocery" || dept === "beauty")
     return { short: "Unopened items only", long: "For hygiene and safety, only unopened items can be returned." };
   return { short: "In original condition and packaging", long: "Items must be in original condition and packaging." };
@@ -269,7 +270,9 @@ export function DayloraProduct({ requested, initial, requestedColor, requestedSi
 
   /* ---- Store-wide shipping rates. Product production time is separate. ---- */
   const standard = config?.shippingOptions.find((o) => o.method === "STANDARD");
-  const express = config?.shippingOptions.find((o) => o.method === "EXPRESS");
+  // Express is per product (shipping class); checkout offers it only when the whole cart qualifies.
+  const express =
+    root?.shippingClass?.toUpperCase() === "EXPRESS" ? config?.shippingOptions.find((o) => o.method === "EXPRESS") : undefined;
 
   /* ---- Accordions: all open on desktop, only the first on phones ---- */
   const detailsRef = useRef<HTMLElement>(null);
