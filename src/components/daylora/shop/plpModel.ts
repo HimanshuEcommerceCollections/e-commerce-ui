@@ -44,6 +44,7 @@ export const PRICES = [
 /** Which filters each department offers (the design's DEPT config, from the PRD attribute sheets). */
 const DEPT_FACETS: Record<string, { gLabel: string; facets: FacetKey[] }> = {
   clothing: { gLabel: "Gender", facets: ["type", "size", "color", "price", "brand", "fit", "material"] },
+  footwear: { gLabel: "Gender", facets: ["type", "size", "color", "price", "brand", "material"] },
   electronics: { gLabel: "Section", facets: ["type", "price", "brand", "color", "conn"] },
   "home-kitchen": { gLabel: "Section", facets: ["type", "price", "brand", "color", "material"] },
   grocery: { gLabel: "Section", facets: ["type", "price", "brand", "diet"] },
@@ -133,7 +134,7 @@ export const TYPE_ICON: Record<string, string> = {
 
 /** Department card tints for products without a photo (design DEPT_TINT). */
 export const DEPT_TINT: Record<string, string> = {
-  electronics: "#DCE3EC", "home-kitchen": "#ECE6DC", grocery: "#E4EEDC", beauty: "#F1E3E4",
+  footwear: "#E9E4DE", electronics: "#DCE3EC", "home-kitchen": "#ECE6DC", grocery: "#E4EEDC", beauty: "#F1E3E4",
   "books-stationery": "#E6E3EF", "toys-kids": "#F3ECD6", "sports-fitness": "#DCEBE6", lifestyle: "#EFE4DA",
 };
 

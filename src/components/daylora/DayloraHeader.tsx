@@ -18,8 +18,8 @@ const shopBy = (d: Department) => [
   { t: "Best sellers", href: catalogHref({ dept: d.slug, sort: "pop" }) },
 ];
 
-/** Only Clothing's sections (Women, Men) get a "Shop all {section}" link, as in the design. */
-const hasSectionAll = (d: Department) => d.slug === "clothing";
+/** Sections by gender (Women, Men) get a "Shop all {section}" link, as in the design. */
+const hasSectionAll = (d: Department) => d.slug === "clothing" || d.slug === "footwear";
 
 /**
  * The design's product types per section (TAX), shown while a section has no
@@ -29,6 +29,10 @@ const TAX_TYPES: Record<string, Record<string, string[]>> = {
   clothing: {
     women: ["Tops", "Dresses", "Bottoms", "Sweaters & hoodies", "Jackets & coats", "Activewear", "Sleep & lounge"],
     men: ["T-shirts & polos", "Shirts", "Jeans", "Pants & shorts", "Sweaters & hoodies", "Jackets & coats", "Activewear"],
+  },
+  footwear: {
+    women: ["Sneakers", "Boots", "Sandals", "Flats & heels", "Slippers"],
+    men: ["Sneakers", "Boots", "Sandals", "Dress shoes", "Slippers"],
   },
   electronics: {
     "audio & smart tech": ["Headphones & earbuds", "Speakers", "Smart home", "Wearables"],

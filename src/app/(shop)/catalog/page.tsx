@@ -5,6 +5,7 @@ import { DayloraCatalog } from "@/components/daylora/shop/DayloraCatalog";
 /** Department names for the page title (the frozen taxonomy, CONTRACT §2). */
 const DEPTS: Record<string, string> = {
   clothing: "Clothing",
+  footwear: "Footwear",
   electronics: "Electronics",
   "home-kitchen": "Home & Kitchen",
   grocery: "Grocery",

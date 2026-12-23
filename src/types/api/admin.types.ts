@@ -81,6 +81,8 @@ export interface AdminProductDetail extends AdminProductRow {
     uploadsEnabled: boolean;
     printLayout: ScalablePressPrintLayout | null;
   };
+  /** Every SKU ships Express. */
+  expressShipping?: boolean;
   shortDescription: string | null;
   description: string | null;
   keyFeatures: string[] | null;
@@ -98,6 +100,7 @@ export interface AdminProductUpdate {
   description?: string;
   subcategoryId?: string;
   featured?: boolean;
+  expressShipping?: boolean;
   /** Replaces the list; an empty array clears it. */
   keyFeatures?: string[];
 }
