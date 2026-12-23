@@ -5,7 +5,7 @@ import Link from "next/link";
 import { BRAND_NAME } from "./dayloraData";
 import { BrandMark } from "./BrandMark";
 import { PAYMENT_ICONS } from "./paymentIcons";
-import { FALLBACK_DEPARTMENTS, catalogHref } from "./shop/departments";
+import { catalogHref, useStockedDepartments } from "./shop/departments";
 
 const HELP = [
   { t: "Track an order", href: "/track" },
@@ -54,9 +54,9 @@ function Column({ title, links }: { title: string; links: { t: string; href: str
 }
 
 export function DayloraFooter() {
-  // The taxonomy is frozen (CONTRACT §2), so the footer needs no request.
+  const departments = useStockedDepartments() ?? [];
   const shop = [
-    ...FALLBACK_DEPARTMENTS.slice(0, 5).map((d) => ({ t: d.shortName, href: catalogHref({ dept: d.slug }) })),
+    ...departments.slice(0, 5).map((d) => ({ t: d.shortName, href: catalogHref({ dept: d.slug }) })),
     { t: "All departments", href: "/catalog" },
   ];
 

@@ -27,6 +27,7 @@ export interface Department {
 
 const ICONS: Record<string, string> = {
   clothing: "shirt",
+  footwear: "shoe",
   electronics: "audio",
   "home-kitchen": "pot",
   grocery: "apple",
@@ -35,6 +36,7 @@ const ICONS: Record<string, string> = {
   "toys-kids": "blocks",
   "sports-fitness": "dumbbell",
   lifestyle: "gift",
+  "pet-care": "paw",
 };
 
 const SHORT_NAMES: Record<string, string> = {
@@ -56,6 +58,7 @@ const fallback = (name: string, slug: string, sections: [string, string][]): Dep
 /** The frozen taxonomy, in menu order. */
 export const FALLBACK_DEPARTMENTS: Department[] = [
   fallback("Clothing", "clothing", [["Women", "clothing-women"], ["Men", "clothing-men"], ["Unisex", "clothing-unisex"]]),
+  fallback("Footwear", "footwear", [["Women", "footwear-women"], ["Men", "footwear-men"], ["Unisex", "footwear-unisex"]]),
   fallback("Electronics", "electronics", [["Audio & smart tech", "electronics-audio-smart-tech"], ["Computer & phone", "electronics-computer-phone"]]),
   fallback("Home & Kitchen", "home-kitchen", [["Kitchen", "home-kitchen-kitchen"], ["Home", "home-kitchen-home"]]),
   fallback("Grocery", "grocery", [["Pantry", "grocery-pantry"], ["Drinks & treats", "grocery-drinks-treats"]]),
@@ -64,6 +67,7 @@ export const FALLBACK_DEPARTMENTS: Department[] = [
   fallback("Toys & Kids", "toys-kids", [["Toys", "toys-kids-toys"], ["Kids & baby", "toys-kids-kids-baby"]]),
   fallback("Sports & Fitness", "sports-fitness", [["Fitness", "sports-fitness-fitness"], ["Outdoors", "sports-fitness-outdoors"]]),
   fallback("Lifestyle", "lifestyle", [["Gifts", "lifestyle-gifts"], ["Everyday", "lifestyle-everyday"]]),
+  fallback("Pet Care", "pet-care", [["Dogs", "pet-care-dogs"], ["Cats", "pet-care-cats"], ["Other pets", "pet-care-other"]]),
 ];
 
 function fromTree(tree: CategoryTreeNode[]): Department[] {
@@ -80,7 +84,14 @@ function fromTree(tree: CategoryTreeNode[]): Department[] {
     }));
 }
 
+/** Only what shoppers can buy now: departments and sections with live products. */
+const stockedTree = (tree: CategoryTreeNode[]) =>
+  tree
+    .filter((d) => d.productCount > 0)
+    .map((d) => ({ ...d, subcategories: (d.subcategories ?? []).filter((s) => s.productCount > 0) }));
+
 let cached: Department[] | null = null;
+let cachedStocked: Department[] | null = null;
 let pending: Promise<Department[]> | null = null;
 
 /** The department tree, fetched once per page load and shared by every caller. */
@@ -91,6 +102,7 @@ export function loadDepartments(): Promise<Department[]> {
     .then((res) => {
       const tree = res.data.data ?? [];
       cached = tree.length ? fromTree(tree) : FALLBACK_DEPARTMENTS;
+      cachedStocked = tree.length ? fromTree(stockedTree(tree)) : FALLBACK_DEPARTMENTS;
       return cached;
     })
     .catch(() => {
@@ -100,12 +112,28 @@ export function loadDepartments(): Promise<Department[]> {
   return pending;
 }
 
-/** Departments for rendering: the fallback first, the live tree once it arrives. */
+/** Every department, also empty ones (names, seller pages): the fallback first, the live tree once it arrives. */
 export function useDepartments(): Department[] {
   const [depts, setDepts] = useState<Department[]>(cached ?? FALLBACK_DEPARTMENTS);
   useEffect(() => {
     let live = true;
     loadDepartments().then((d) => live && setDepts(d));
+    return () => {
+      live = false;
+    };
+  }, []);
+  return depts;
+}
+
+/**
+ * Departments for shoppers' menus: empty ones are left out until they get a
+ * live product. Null while loading; every department if the API is unreachable.
+ */
+export function useStockedDepartments(): Department[] | null {
+  const [depts, setDepts] = useState<Department[] | null>(cachedStocked);
+  useEffect(() => {
+    let live = true;
+    loadDepartments().then(() => live && setDepts(cachedStocked ?? FALLBACK_DEPARTMENTS));
     return () => {
       live = false;
     };

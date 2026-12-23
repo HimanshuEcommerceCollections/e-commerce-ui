@@ -5,6 +5,7 @@ import { DayloraCatalog } from "@/components/daylora/shop/DayloraCatalog";
 /** Department names for the page title (the frozen taxonomy, CONTRACT §2). */
 const DEPTS: Record<string, string> = {
   clothing: "Clothing",
+  footwear: "Footwear",
   electronics: "Electronics",
   "home-kitchen": "Home & Kitchen",
   grocery: "Grocery",
@@ -13,6 +14,7 @@ const DEPTS: Record<string, string> = {
   "toys-kids": "Toys & Kids",
   "sports-fitness": "Sports & Fitness",
   lifestyle: "Lifestyle",
+  "pet-care": "Pet Care",
 };
 
 type Props = { searchParams: Record<string, string | string[] | undefined> };

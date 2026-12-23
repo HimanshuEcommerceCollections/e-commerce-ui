@@ -719,9 +719,14 @@ export function OrderDetailView({ orderRef, onLoaded }: { orderRef: string; onLo
                 {h.label}
               </h2>
               {shipment && !stopped ? (
-                <p>
-                  <TrackingRef shipment={shipment} />
-                </p>
+                <div>
+                  {/* Items from different warehouses travel as separate parcels. */}
+                  {order.shipments.map((s, i) => (
+                    <p key={s.id ?? i}>
+                      <TrackingRef shipment={s} />
+                    </p>
+                  ))}
+                </div>
               ) : isOpen(order.status) ? (
                 <p>Tracking number arrives by email when it ships</p>
               ) : stopped ? (

@@ -129,7 +129,16 @@ html,body{overflow-x:clip}
 .cat:hover{color:var(--leaf)}
 .cat-img{border:1px solid #E3EAF1;transition:background .2s,border-color .2s,transform .2s}
 .cat:hover .cat-img{border-color:var(--mint)}
-@media (min-width:480px) and (max-width:767px){ .cat-grid{grid-template-columns:repeat(4,1fr)} }
+/* One row that swipes; phones are styled in daylora-app.css. The arrows are for a mouse. */
+.cat-row{position:relative}
+.cat-grid{display:flex;gap:var(--s-4);overflow-x:auto;scroll-snap-type:x proximity;scrollbar-width:none;padding:2px 0 6px}
+.cat-grid::-webkit-scrollbar{display:none}
+.cat{flex:0 0 128px;scroll-snap-align:start}
+.cat-nav{position:absolute;top:28px;z-index:2;width:40px;height:40px;border-radius:50%;background:#fff;border:1px solid var(--line);box-shadow:var(--shadow-2);color:var(--navy);display:grid;place-items:center;cursor:pointer}
+.cat-nav.prev{left:-12px;transform:scaleX(-1)}
+.cat-nav.next{right:-12px}
+.cat-nav .icon{width:18px;height:18px}
+@media (max-width:767px){ .cat-nav{display:none} }
 @media (max-width:359px){ .cat-img{width:64px} .cat{font-size:12px;line-height:16px} }
 
 /* ---- Product cards: one calm button style everywhere except deals ---- */
