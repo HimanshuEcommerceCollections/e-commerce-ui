@@ -26,12 +26,6 @@ export interface ProductItem {
   variantCount?: number;
 }
 
-export interface TrustItem {
-  title: string;
-  description: string;
-  icon: string;
-}
-
 export const BRAND_NAME = "Ecommerce Collections";
 export const LOW_STOCK_THRESHOLD = 5;
 
@@ -58,27 +52,3 @@ export function shippingPromise(threshold: number | string | null | undefined): 
   if (n <= 0) return { short: "on every order", title: "Free shipping on every order" };
   return { short: `on orders ${wholeUsd(n)}+`, title: `Free shipping on ${wholeUsd(n)}+` };
 }
-
-/** Trust band; the shipping and returns titles come from the store config (see DayloraTrust). */
-export const TRUST_ITEMS: TrustItem[] = [
-  {
-    title: "Free shipping",
-    description: "Fast delivery to your door, tracked every step.",
-    icon: "truck",
-  },
-  {
-    title: "Free returns",
-    description: "Changed your mind? Send it back, no hassle.",
-    icon: "return",
-  },
-  {
-    title: "Secure checkout",
-    description: "Encrypted payments. We never store your card.",
-    icon: "shield",
-  },
-  {
-    title: "Help 7 days a week",
-    description: "Chat or email our team, 8am–8pm ET.",
-    icon: "headset",
-  },
-];

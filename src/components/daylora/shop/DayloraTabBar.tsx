@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useSearchParams } from "next/navigation";
 import { DayloraIcon } from "../DayloraIcons";
 import { catalogHref } from "./departments";
+import { useHasDeals } from "./useHasDeals";
 
 type Tab = "home" | "cats" | "deals" | "new" | "cart";
 
@@ -31,6 +32,7 @@ const TabIcon = ({ name }: { name: string }) => (
 function TabBarView({ cartCount, drawerOpen, setDrawerOpen, catalogTab }: TabBarProps & { catalogTab: Tab | null }) {
   const pathname = usePathname();
   const onHome = pathname === "/";
+  const hasDeals = useHasDeals() !== false;
   const [mounted, setMounted] = useState(false);
   const [spy, setSpy] = useState<Tab>("home");
   const catsRef = useRef<HTMLButtonElement>(null);
@@ -122,7 +124,7 @@ function TabBarView({ cartCount, drawerOpen, setDrawerOpen, catalogTab }: TabBar
         <TabIcon name="grid" />
         <span>Departments</span>
       </button>
-      <Link href={catalogHref({ deals: true })} aria-current={cur("deals")} onClick={toSection("deals")}>
+      <Link href={hasDeals ? catalogHref({ deals: true }) : "/#deals"} aria-current={cur("deals")} onClick={toSection("deals")}>
         <TabIcon name="tag" />
         <span>Deals</span>
       </Link>

@@ -36,6 +36,23 @@ export function DayloraSvgSprite() {
       <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke="currentColor" fill="none" strokeWidth="1.75"/><path d="M12 7.5v5.5M12 16.5v.01" stroke="currentColor" fill="none" strokeWidth="1.75" strokeLinecap="round"/></symbol>
       <symbol id="i-home" viewBox="0 0 24 24"><path d="M3.5 10.5 12 4l8.5 6.5V20a1 1 0 0 1-1 1H15v-6H9v6H4.5a1 1 0 0 1-1-1z" stroke="currentColor" fill="none" strokeWidth="1.75" strokeLinejoin="round"/></symbol>
       <symbol id="i-box"viewBox="0 0 24 24"><path d="M3.5 7.5L12 3l8.5 4.5v9L12 21l-8.5-4.5zM3.5 7.5L12 12l8.5-4.5M12 12v9" stroke="currentColor" fill="none" strokeWidth="1.75" strokeLinejoin="round"/></symbol>
+      {/* Homepage redesign: header, services and card marks (stroke follows the svg's own stroke-width) */}
+      <symbol id="i-ec-truck-solid" viewBox="0 0 24 18"><path d="M1 1h13v12H9.8a3 3 0 0 0-5.6 0H1zM15 5h4l4 4v4h-1.2a3 3 0 0 0-5.6 0H15z" fill="currentColor" stroke="none"/><circle cx="7" cy="14.5" r="2.2" fill="currentColor" stroke="none"/><circle cx="19" cy="14.5" r="2.2" fill="currentColor" stroke="none"/></symbol>
+      <symbol id="i-ec-store-solid" viewBox="0 0 24 20"><path d="M4 1h16l3 6.200a3.100 3.100 0 0 1-5.500 1.500 3.500 3.500 0 0 1-5.500 0 3.500 3.500 0 0 1-5.500 0A3.100 3.100 0 0 1 1 7.200zM3 11.500h2V15h9v-3.500h7V19H3zM16 13.500V19h3v-5.500z" fill="currentColor" stroke="none" fillRule="evenodd"/></symbol>
+      <symbol id="i-ec-search" viewBox="0 0 20 20"><circle cx="8.5" cy="8.5" r="6.5"/><path d="m13.5 13.5 5 5"/></symbol>
+      <symbol id="i-ec-user" viewBox="0 0 20 20"><circle cx="10" cy="6" r="4.3"/><path d="M1.5 19c0-4 2.5-6 5-6h7c2.500 0 5 2 5 6z"/></symbol>
+      <symbol id="i-ec-heart" viewBox="0 0 22 20"><path d="M11 18.500C4 13.500 1.500 10 1.500 6.500a5 5 0 0 1 9.500-2 5 5 0 0 1 9.500 2c0 3.500-2.500 7-9.500 12z"/></symbol>
+      <symbol id="i-ec-cart" viewBox="0 0 22 20"><path d="M1 1.500h3l2.800 12h11.500M5 5h16l-2.200 6.500H6.400"/><circle cx="8.500" cy="17.200" r="1.500"/><circle cx="16.500" cy="17.200" r="1.500"/></symbol>
+      <symbol id="i-ec-menu" viewBox="0 0 14 12"><path d="M1 1.500h12M1 6h12M1 10.500h12"/></symbol>
+      <symbol id="i-ec-chev" viewBox="0 0 8 6"><path d="m1 1 3 3 3-3"/></symbol>
+      <symbol id="i-ec-arrow" viewBox="0 0 14 12"><path d="M1 6h12M8.500 1.500 13 6l-4.500 4.500"/></symbol>
+      <symbol id="i-ec-tag" viewBox="0 0 20 20"><path d="M10 2h7.500V9.500L9 18 2 11z"/><circle cx="13.700" cy="6.300" r=".8"/></symbol>
+      <symbol id="i-ec-store" viewBox="0 0 20 20"><path d="M3 9v8.500h14V9M1.500 7 4 2.500h12L18.500 7c0 3-4 3-4.250 0 0 3-4.250 3-4.250 0 0 3-4.250 3-4.250 0-.25 3-4.250 3-4.250 0zM8 17.500V12h4v5.500"/></symbol>
+      <symbol id="i-ec-shipping" viewBox="0 0 32 28"><path d="M5 5h15v16h-7M20 10h5l5 6v5h-2M2 9h7M1 13h6M3 17h4M20 21h2" fill="#8fd3ab"/><circle cx="10" cy="22" r="3"/><circle cx="25" cy="22" r="3"/></symbol>
+      <symbol id="i-ec-returns" viewBox="0 0 28 28"><path d="M3 12a5 5 0 0 1 5-5h17M20 2l5 5-5 5M25 16a5 5 0 0 1-5 5H3M8 26l-5-5 5-5"/></symbol>
+      <symbol id="i-ec-secure" viewBox="0 0 28 28"><path d="M14 2 4 6v8c0 6 4 10 10 12 6-2 10-6 10-12V6z"/><path d="m9.500 13.500 3.500 3.500 6-6"/></symbol>
+      <symbol id="i-ec-help" viewBox="0 0 28 28"><path d="M4 17v-4a10 10 0 0 1 20 0v4M4 14h4v8H6a2 2 0 0 1-2-2zM24 14h-4v8h2a2 2 0 0 0 2-2zM22 22c0 3-3 4-6 4"/></symbol>
+      <symbol id="i-ec-close" viewBox="0 0 12 12"><path d="m1 1 10 10M11 1 1 11"/></symbol>
     </svg>
   );
 }

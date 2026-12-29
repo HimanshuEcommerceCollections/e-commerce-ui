@@ -82,7 +82,9 @@ function replaceQuery(fn: (u: URLSearchParams) => void, keepPage = false) {
 export function DayloraCatalog() {
   const params = useSearchParams();
   const depts = useDepartments();
-  const stocked = useStockedDepartments() ?? [];
+  const stockedDepts = useStockedDepartments();
+  const stocked = stockedDepts ?? [];
+  const storeEmpty = stockedDepts?.length === 0;
 
   const [per, setPer] = useState<number | null>(null);
   useEffect(() => {
@@ -839,15 +841,18 @@ export function DayloraCatalog() {
                   <p>
                     {scopeN
                       ? `Try removing a filter or two, or browse the full ${ttl.toLowerCase()} range.`
-                      : "We're adding products to this range. Browse another department in the meantime."}
+                      : storeEmpty
+                        ? "New products are on the way. Please check back soon."
+                        : "We're adding products to this range. Browse another department in the meantime."}
                   </p>
                   {scopeN ? (
                     <button className="btn btn-primary" onClick={clearAll}>
                       Clear all filters
                     </button>
                   ) : (
-                    <Link className="btn btn-primary" href="/catalog">
-                      Shop all products
+                    // With no live products anywhere, "all products" would only reopen this message.
+                    <Link className="btn btn-primary" href={storeEmpty ? "/" : "/catalog"}>
+                      {storeEmpty ? "Back to homepage" : "Shop all products"}
                     </Link>
                   )}
                 </div>
