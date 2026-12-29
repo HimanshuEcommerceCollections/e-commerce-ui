@@ -66,7 +66,7 @@ export function HomeOffers({ onAddPair, onMessage }: HomeOffersProps) {
                   <li key={p.id}>
                     <Link href={p.href}>
                       <span className="ec-pick-img">
-                        <ProductImage src={p.image} icon={p.icon} sizes="80px" />
+                        <ProductImage src={p.image} icon={p.icon} sizes="64px" />
                       </span>
                       <span>
                         <span className="ec-pick-name">{p.name}</span>
@@ -133,7 +133,7 @@ function PairOffer({ pair, onAdd }: { pair: CardModel[]; onAdd: HomeOffersProps[
           <React.Fragment key={p.id}>
             {i > 0 && <i aria-hidden="true">+</i>}
             <Link href={p.href} aria-label={p.name}>
-              <ProductImage src={p.image} icon={p.icon} sizes="180px" />
+              <ProductImage src={p.image} icon={p.icon} sizes="128px" />
             </Link>
           </React.Fragment>
         ))}

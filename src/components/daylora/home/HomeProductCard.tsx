@@ -76,7 +76,7 @@ export function HomeProductCard({ product, onAdd, isNew = false }: HomeProductCa
       )}
       <SaveHeart productId={product.skuId} name={product.name} className="ec-heart" />
       <Link href={product.href} className="ec-card-img" aria-hidden="true" tabIndex={-1}>
-        <ProductImage src={product.image} icon={product.icon} sizes="(min-width:1024px) 20vw, (min-width:768px) 32vw, 48vw" />
+        <ProductImage src={product.image} icon={product.icon} sizes="(min-width:1024px) 270px, 190px" />
       </Link>
       <div className="ec-card-body">
         <h3>
