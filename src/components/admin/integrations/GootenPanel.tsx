@@ -588,7 +588,8 @@ function ProductsTab() {
   const load = useCallback(async () => {
     setError(null);
     try {
-      setRows((await gootenService.links()).data.data ?? []);
+      // An API from before this field existed doesn't send it.
+      setRows(((await gootenService.links()).data.data ?? []).map((l) => ({ ...l, printProblems: l.printProblems ?? [] })));
     } catch (err) {
       setRows([]);
       setError(getApiErrorMessage(err, "Couldn't load the Gooten products"));
@@ -638,6 +639,9 @@ function ProductsTab() {
                     {l.printFileUrl ? <span className="pill p-ok">Set</span> : l.customizable ? null : <span className="pill p-warn">Missing</span>}
                     {l.customizable && (
                       <span className="pill p-info" style={l.printFileUrl ? { marginLeft: 4 } : undefined}>Personalized</span>
+                    )}
+                    {(l.printFileUrl || l.customizable) && l.printProblems.length > 0 && (
+                      <div className="sub">{l.printProblems.length} of {l.variants} variants can&apos;t be printed</div>
                     )}
                   </td>
                   <td className="sub">{whenText(l.createdAt)}{l.importedBy ? <div>{l.importedBy}</div> : null}</td>
@@ -696,12 +700,12 @@ function PrintFileDrawer({ link, onClose, onSaved }: { link: GootenLink | null; 
     if (!link) return;
     const v = value.trim();
     if (v && !/^https?:\/\//i.test(v)) return setErr("Enter an http:// or https:// URL.");
-    if (!v && !customizable) return setErr("Add a print file, or let shoppers upload their own design.");
+    if (!v && !customizable && !link.printFileUrl) return setErr("Add a print file, or let shoppers upload their own design.");
     if (customizable && !spec) return setSpecErr("Load the print area from Gooten first.");
     if (spec?.mockupUrl && !/^https?:\/\//i.test(spec.mockupUrl)) return setSpecErr("The mockup image must be an http:// or https:// URL.");
     setBusy(true);
     try {
-      await gootenService.updateLink(link.id, { printFileUrl: v || undefined, customizable, printSpec: spec });
+      await gootenService.updateLink(link.id, { printFileUrl: v || null, customizable, printSpec: spec });
       toast("Saved");
       onSaved();
     } catch (e) {
@@ -732,11 +736,16 @@ function PrintFileDrawer({ link, onClose, onSaved }: { link: GootenLink | null; 
             <span className="err-text">{err}</span>
           ) : (
             <span className="hint">
-              A public, high-resolution image Gooten prints on every unit sold without a shopper&apos;s design.
+              The flat, print-ready PNG or JPG, not a product photo. We check it against each size&apos;s print area. Gooten prints it on every unit sold without a shopper&apos;s design.
               {customizable ? " Leave it empty to make a design required." : ""}
             </span>
           )}
         </div>
+        {link && (link.printFileUrl || link.customizable) && link.printProblems.length > 0 ? (
+          <div className="note">
+            Shoppers can&apos;t order {link.printProblems.length} of {link.variants} variants. {link.printProblems[0].sku}: {link.printProblems[0].problem}.
+          </div>
+        ) : null}
         {link?.printFileUrl ? (
           <div className="fld">
             <label>Current file</label>

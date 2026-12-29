@@ -324,19 +324,24 @@ export function DayloraProduct({ requested, initial, requestedColor, requestedSi
   const [pzSpec, setPzSpec] = useState<PersonalizeSpec | null>(null);
   const designerRef = useRef<PersonalizeHandle>(null);
   const designerBox = useRef<HTMLDivElement>(null);
+  // Print sizes belong to the variant, so the chosen one decides the print area.
+  const variantKey = resolved?.id;
   useEffect(() => {
     if (!parentKey) return;
     let live = true;
     personalizeService
-      .spec(parentKey)
+      .spec(parentKey, variantKey)
       .then((res) => live && setPzSpec(res.data.data ?? null))
       .catch(() => live && setPzSpec(null)); // not personalizable: the page works as before
     return () => {
       live = false;
     };
-  }, [parentKey]);
+  }, [parentKey, variantKey]);
   const personalizable = pzSpec?.enabled && pzSpec.parentProductId === parentKey ? pzSpec : null;
-  const designUnavailable = !!personalizable?.requiresDesign && !personalizable.uploadsEnabled;
+  const unprintable = !!pzSpec && !pzSpec.enabled && pzSpec.parentProductId === parentKey && !!pzSpec.unavailable;
+  /** The designer still holds the previous variant's print area. */
+  const specLoading = personalizable?.productId !== undefined && !!variantKey && personalizable.productId !== variantKey;
+  const designUnavailable = unprintable || specLoading || (!!personalizable?.requiresDesign && !personalizable.uploadsEnabled);
   const localPreview = process.env.NODE_ENV === "development" && designUnavailable && personalizable?.vendor === "SCALABLE_PRESS";
   const clearCartError = useCallback(() => setCartError(null), []);
 
@@ -912,6 +917,12 @@ export function DayloraProduct({ requested, initial, requestedColor, requestedSi
               </button>
               <SaveHeart productId={shown.id} name={parent.name} className="pdp-heart" />
             </div>
+            {unprintable && !soldOut && (
+              <p className="opt-error" role="status" style={{ display: "flex" }}>
+                <DayloraIcon name="alert" />
+                This option can&apos;t be ordered right now.
+              </p>
+            )}
             {cartError && (
               <p className="opt-error" role="alert" style={{ display: "flex" }}>
                 <DayloraIcon name="alert" />

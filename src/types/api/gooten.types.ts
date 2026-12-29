@@ -90,6 +90,8 @@ export interface GootenLink {
   /** Shoppers may upload their own artwork. */
   customizable: boolean;
   printSpec: GootenPrintSpec | null;
+  /** Variants shoppers can't order because Gooten couldn't print them, and why. */
+  printProblems: Array<{ sku: string; problem: string }>;
   /** This product's Gooten SKUs (for the print-area source). */
   vendorSkus: string[];
   importedBy: string | null;

@@ -10,10 +10,17 @@ export type DesignMode = "PHOTO" | "TEXT" | "BOTH";
 
 /** GET /api/personalize/products/:parentId */
 export type PersonalizeSpec =
-  | { enabled: false; parentProductId: string }
+  | {
+      enabled: false;
+      parentProductId: string;
+      /** The supplier has nothing it could print for this option, so it can't be ordered. */
+      unavailable?: boolean;
+    }
   | {
       enabled: true;
       parentProductId: string;
+      /** The variant this print area is for (Gooten: each has its own). */
+      productId?: string | null;
       vendor: string;
       mode?: DesignMode;
       printMethod?: "dtg" | "screenprint";
@@ -22,6 +29,10 @@ export type PersonalizeSpec =
       requiresDesign: boolean;
       uploadsEnabled: boolean;
       maxUploadBytes: number;
+      /** Largest print file that may go straight to storage; absent or null = through the API. */
+      directUploadBytes?: number | null;
+      /** Print files below this are refused. */
+      minPrintDpi?: number;
       /** Pixel size of the print-ready file the vendor expects. */
       printWidth: number;
       printHeight: number;

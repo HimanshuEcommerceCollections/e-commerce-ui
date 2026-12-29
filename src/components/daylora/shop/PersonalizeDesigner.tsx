@@ -5,6 +5,7 @@ import personalizeService from "@/services/public/personalize.service";
 import { getApiErrorMessage } from "@/lib/apiError";
 import type { DesignPlacement, DesignSummary, PersonalizeSpec, PrintArea } from "@/types/api/personalize.types";
 import "./personalize.css";
+import { fitArea, sharpEnough, startScale } from "./printFit";
 import { flattenInk, stencil, type Ink } from "./screenInk";
 
 type EnabledSpec = Extract<PersonalizeSpec, { enabled: true }>;
@@ -186,11 +187,8 @@ export const PersonalizeDesigner = forwardRef<PersonalizeHandle, Props>(function
   /** With no mockup, the print area fills most of the panel. */
   const area: PrintArea = useMemo(() => {
     if (!mockup) return { x: 0.06, y: 0.06, w: 0.88, h: 0.88 };
-    if (spec.vendor !== "SCALABLE_PRESS") return spec.area;
-    // Keep the on-screen guide the same shape as the print even on portrait product photos.
-    const { x, y, w, h } = spec.area;
-    const width = Math.min(w, h * spec.printWidth / spec.printHeight / aspect);
-    return { x: x + (w - width) / 2, y, w: width, h: width * aspect * spec.printHeight / spec.printWidth };
+    // Keep the on-screen guide the same shape as the print, whatever the photo or size chosen.
+    return fitArea(spec.area, spec.printWidth, spec.printHeight, aspect, spec.vendor === "SCALABLE_PRESS" ? "top" : "center");
   }, [mockup, aspect, spec]);
 
   const draw = useCallback(
@@ -242,7 +240,7 @@ export const PersonalizeDesigner = forwardRef<PersonalizeHandle, Props>(function
   useEffect(() => {
     setSaved(null);
     setVendorPreview(null);
-  }, [artwork, placement, text, color, mockupSrc]);
+  }, [artwork, placement, text, color, mockupSrc, spec.productId, spec.printWidth, spec.printHeight]);
 
   /* ---- Artwork ---- */
   const pick = async (file: File | undefined) => {
@@ -311,8 +309,8 @@ export const PersonalizeDesigner = forwardRef<PersonalizeHandle, Props>(function
   }, [art, placement.scale, spec.printWidth, spec.printHeight, spec.dpi]);
 
   /* ---- Render, upload, save ---- */
-  const renderPrintFile = async (): Promise<Blob> => {
-    let factor = Math.min(1, MAX_PRINT_SIDE / Math.max(spec.printWidth, spec.printHeight));
+  const renderPrintFile = async (limit: number): Promise<{ blob: Blob; width: number; height: number }> => {
+    let factor = startScale(MAX_PRINT_SIDE, spec.printWidth, spec.printHeight, spec.dpi, spec.minPrintDpi);
     for (;;) {
       const w = Math.round(spec.printWidth * factor);
       const h = Math.round(spec.printHeight * factor);
@@ -330,7 +328,9 @@ export const PersonalizeDesigner = forwardRef<PersonalizeHandle, Props>(function
       }
       const blob = await toBlob(c, "image/png");
       if (ink && blob.size > UPLOAD_LIMIT) throw new Error("Try a simpler image for single-color printing.");
-      if (blob.size <= UPLOAD_LIMIT || Math.max(w, h) * 0.8 < MIN_PRINT_SIDE) return blob;
+      const sharp = sharpEnough(w, spec.printWidth, spec.dpi, spec.minPrintDpi);
+      if (sharp && (blob.size <= limit || (!spec.minPrintDpi && Math.max(w, h) * 0.8 < MIN_PRINT_SIDE))) return { blob, width: w, height: h };
+      if (!sharp) throw new Error("This image is too detailed to print clearly at this size. Try a simpler image or a smaller product.");
       factor *= 0.8;
     }
   };
@@ -353,14 +353,19 @@ export const PersonalizeDesigner = forwardRef<PersonalizeHandle, Props>(function
       if (!hasDesign) throw new Error("Add your artwork or text first.");
       setError(null);
       try {
-        const [printBlob, previewBlob] = await Promise.all([renderPrintFile(), renderPreview()]);
-        const [print, preview] = await Promise.all([
-          personalizeService.upload(printBlob, "print.png"),
+        // Shrinking a print file to the API's size cap would blur it: large ones go straight to storage.
+        const direct = spec.directUploadBytes ?? 0;
+        const [print, previewBlob] = await Promise.all([renderPrintFile(Math.max(UPLOAD_LIMIT, direct)), renderPreview()]);
+        const [printFileUrl, preview] = await Promise.all([
+          print.blob.size > UPLOAD_LIMIT && direct
+            ? personalizeService.uploadPrint(print.blob, print.width, print.height)
+            : personalizeService.upload(print.blob, "print.png").then((r) => r.data.data!.url),
           personalizeService.upload(previewBlob, "preview.jpg"),
         ]);
         const res = await personalizeService.createDesign({
           parentProductId: spec.parentProductId,
-          printFileUrl: print.data.data!.url,
+          productId: spec.productId ?? undefined,
+          printFileUrl,
           previewUrl: preview.data.data!.url,
           placement: { ...placement, text: text.trim() || undefined, artworkWidth: art?.naturalWidth, artworkHeight: art?.naturalHeight },
         });

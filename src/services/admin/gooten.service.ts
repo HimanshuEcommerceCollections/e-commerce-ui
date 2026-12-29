@@ -23,7 +23,7 @@ const gootenService = {
   importProduct: (id: number, body: GootenImportRequest) =>
     api.post<ApiResponse<{ parentId: string; name: string; variants: number }>>(`${BASE}/catalog/${id}/import`, body),
   links: () => api.get<ApiResponse<GootenLink[]>>(`${BASE}/products`),
-  updateLink: (id: string, body: { printFileUrl?: string; customizable?: boolean; printSpec?: GootenPrintSpec | null }) =>
+  updateLink: (id: string, body: { printFileUrl?: string | null; customizable?: boolean; printSpec?: GootenPrintSpec | null }) =>
     api.patch<ApiResponse<{ id: string; printFileUrl: string | null; customizable: boolean; printSpec: GootenPrintSpec | null }>>(
       `${BASE}/products/${id}`,
       body,
