@@ -6,20 +6,23 @@
 
    The design is drawn on a 102.4-unit wide page that scales with the
    window. --u is one of those units: every size below is a multiple. It stops
-   growing at 16px (a 1638px page), so large monitors get more room, not
+   growing at 14px for the header and footer, the same on every page, and at
+   16px for the homepage's own content, so large monitors get more room, not
    bigger text.
    ===================================================================== */
 :root{
   --u:12px;
   /* Height of the sticky header; filters and summaries on other pages sit right below it. */
   --header-h:122px;
+  /* Height of the announcement bar above it. */
+  --top-h:calc(var(--u) * 2.9);
 }
 /* The homepage also has the scrolling link row below the search on small screens. */
 :root:has(main.home){--header-h:166px}
 @media (min-width:1024px){
-  /* Other pages are at most 1344px wide, so their header stops growing there. */
-  :root{--u:clamp(12px,100vw / 102.4,14px);--header-h:calc(var(--u) * 9.9)}
-  :root:has(main.home){--u:clamp(12px,100vw / 102.4,16px);--header-h:calc(var(--u) * 9.9)}
+  :root,:root:has(main.home){--u:clamp(12px,100vw / 102.4,14px);--header-h:calc(var(--u) * 9.8)}
+  /* Only the homepage's content: the header and footer must not change size between pages. */
+  main.home{--u:clamp(12px,100vw / 102.4,16px)}
 }
 
 .ec-top,.ec-header,.ec-foot,.ec-cart,.home{
@@ -50,7 +53,7 @@
 
 /* ---------- Announcement bar ---------- */
 .ec-top{background:var(--g);color:#fff;font-size:calc(var(--u) * 1.08)}
-.ec-top .ec-w{position:relative;height:calc(var(--u) * 2.9);display:flex;align-items:center;justify-content:center}
+.ec-top .ec-w{position:relative;height:var(--top-h);display:flex;align-items:center;justify-content:center}
 .ec-top-msg{display:flex;align-items:center;gap:calc(var(--u) * 0.5);white-space:nowrap;font-size:min(calc(var(--u) * 1.08),3.25vw)}
 .ec-top-truck{width:calc(var(--u) * 2);height:calc(var(--u) * 1.5);margin-right:calc(var(--u) * 0.4);flex:none}
 .ec-top-links,.ec-top-sell{display:none}
@@ -69,7 +72,7 @@
 .ec-header{position:sticky;top:env(safe-area-inset-top,0px);z-index:40;background:#fff;transition:transform .25s ease-out,box-shadow .2s}
 .ec-header.is-raised{box-shadow:0 6px 24px #0a1f4d14}
 .ec-header.is-hidden{transform:translateY(-100%)}
-.ec-header-row{position:relative;z-index:2;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px 4px;padding-top:12px;padding-bottom:10px}
+.ec-header-row{position:relative;z-index:2;display:grid;grid-template-columns:auto 1fr;align-items:center;gap:10px 4px;padding-top:12px;padding-bottom:10px}
 .ec-logo{display:flex;align-items:center;gap:calc(var(--u) * 0.8);font-weight:700;font-size:calc(var(--u) * 1.6);line-height:1;letter-spacing:-.01em;color:var(--ec-ink)}
 .ec-logo img{width:calc(var(--u) * 6.2);height:auto;flex:none}
 .ec-actions{display:flex;align-items:center;justify-content:flex-end;gap:2px;color:var(--ec-ink);margin-right:-8px}
@@ -189,7 +192,7 @@
 }
 @media (min-width:1024px){
   /* First screen: announcement bar, header, hero and services. The hero takes the spare height, up to a limit. */
-  .ec-first{display:flex;flex-direction:column;min-height:calc(100svh - var(--header-h) - calc(var(--u) * 2.9));padding:calc(var(--u) * 1.2) 0 calc(var(--u) * 2.4)}
+  .ec-first{display:flex;flex-direction:column;min-height:calc(100svh - var(--header-h) - var(--top-h));padding:calc(var(--u) * 1.2) 0 calc(var(--u) * 2.4)}
   /* The copy sits on the photo, so here both always scale together. */
   .ec-hero{--u:min(100vw / 102.4,16px);flex:1 0 auto;display:flex;align-items:center;min-height:calc(var(--u) * 29);max-height:calc(var(--u) * 48)}
   .ec-hero-copy{width:100%;max-width:calc(var(--u) * 102.4);margin:0 auto;padding:0 calc(var(--u) * 7.3) calc(var(--u) * 1.9)}
