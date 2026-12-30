@@ -17,10 +17,8 @@
   /* Height of the announcement bar above it. */
   --top-h:calc(var(--u) * 2.9);
 }
-/* The homepage also has the scrolling link row below the search on small screens. */
-:root:has(main.home){--header-h:166px}
 @media (min-width:1024px){
-  :root,:root:has(main.home){--u:clamp(12px,100vw / 102.4,14px);--header-h:calc(var(--u) * 9.8)}
+  :root{--u:clamp(12px,100vw / 102.4,14px);--header-h:calc(var(--u) * 9.8)}
   /* Only the homepage's content: the header and footer must not change size between pages. */
   main.home{--u:clamp(12px,100vw / 102.4,16px)}
 }
@@ -234,7 +232,9 @@
 }
 
 /* ---------- Section heading ---------- */
-.home section[id]{scroll-margin-top:0}
+/* Below 1024px the homepage header has one more row (44px), so jumps stop lower to clear it. */
+main.home,.home section[id]{scroll-margin-top:44px}
+@media (min-width:1024px){ main.home,.home section[id]{scroll-margin-top:0} }
 .ec-sh{display:flex;justify-content:space-between;align-items:flex-end;gap:calc(var(--u) * 1);margin:calc(var(--u) * 3.2) 0 calc(var(--u) * 0.8)}
 .ec-sh h2{font-size:calc(var(--u) * 2.4);font-weight:700;letter-spacing:-.015em;line-height:1.2;color:var(--ec-ink)}
 .ec-sh p{font-size:calc(var(--u) * 1.22);color:var(--mut)}
