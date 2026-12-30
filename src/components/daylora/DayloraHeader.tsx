@@ -4,76 +4,27 @@ import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuthStore } from "@/store/useAuthStore";
+import { useSavedItems } from "@/hooks/useSavedItems";
 import { DayloraIcon } from "./DayloraIcons";
 import { BRAND_NAME } from "./dayloraData";
 import { DayloraSearch } from "./DayloraSearch";
-import { BrandMark } from "./BrandMark";
+import { StoreLogo } from "./StoreLogo";
 import { catalogHref, useStockedDepartments, type Department } from "./shop/departments";
+import { useHasDeals } from "./shop/useHasDeals";
 
-/** "Shop by" column of the mega menu, per department (design TAX.shopBy; Clothing adds the denim shop). */
-const shopBy = (d: Department) => [
-  { t: "New arrivals", href: catalogHref({ dept: d.slug, new: true }) },
-  { t: "Deals", href: catalogHref({ dept: d.slug, deals: true }), deals: true },
-  ...(d.slug === "clothing" ? [{ t: "Denim shop", href: `${catalogHref({ dept: d.slug })}&material=Denim` }] : []),
-  { t: "Best sellers", href: catalogHref({ dept: d.slug, sort: "pop" }) },
-];
+/** Departments with their own link in the desktop nav, when they have live products. */
+const NAV_DEPARTMENTS = ["clothing", "footwear", "electronics", "home-kitchen", "beauty", "pet-care"];
 
 /** Sections by gender (Women, Men) get a "Shop all {section}" link, as in the design. */
 const hasSectionAll = (d: Department) => d.slug === "clothing" || d.slug === "footwear";
 
-/**
- * The design's product types per section (TAX), shown while a section has no
- * live product types yet (fallback tree, or an empty section).
- */
-const TAX_TYPES: Record<string, Record<string, string[]>> = {
-  clothing: {
-    women: ["Tops", "Dresses", "Bottoms", "Sweaters & hoodies", "Jackets & coats", "Activewear", "Sleep & lounge"],
-    men: ["T-shirts & polos", "Shirts", "Jeans", "Pants & shorts", "Sweaters & hoodies", "Jackets & coats", "Activewear"],
-  },
-  footwear: {
-    women: ["Sneakers", "Boots", "Sandals", "Flats & heels", "Slippers"],
-    men: ["Sneakers", "Boots", "Sandals", "Dress shoes", "Slippers"],
-  },
-  electronics: {
-    "audio & smart tech": ["Headphones & earbuds", "Speakers", "Smart home", "Wearables"],
-    "computer & phone": ["Phone cases & chargers", "Keyboards & mice", "Cables & hubs", "Laptop accessories"],
-  },
-  "home-kitchen": {
-    kitchen: ["Cookware", "Small appliances", "Kitchen tools", "Coffee & tea makers"],
-    home: ["Storage & organization", "Home décor", "Lighting", "Bedding & bath"],
-  },
-  grocery: {
-    pantry: ["Snacks", "Breakfast & cereal", "Pantry staples", "International foods"],
-    "drinks & treats": ["Coffee & tea", "Juices & drinks", "Candy & chocolate"],
-  },
-  beauty: {
-    beauty: ["Skin care", "Makeup", "Hair care", "Fragrance"],
-    "personal care": ["Bath & body", "Oral care", "Shaving & grooming"],
-  },
-  "books-stationery": {
-    books: ["Fiction", "Non-fiction", "Children's books"],
-    stationery: ["Notebooks & journals", "Pens & pencils", "Art supplies", "Office supplies"],
-  },
-  "toys-kids": {
-    toys: ["Building sets", "Learning toys", "Games & puzzles", "Outdoor play"],
-    "kids & baby": ["Baby essentials", "Kids' room", "School & backpacks"],
-  },
-  "sports-fitness": {
-    fitness: ["Yoga & pilates", "Weights & training", "Fitness accessories"],
-    outdoors: ["Camping & hiking", "Cycling", "Water bottles"],
-  },
-  lifestyle: {
-    gifts: ["Gift sets", "Seasonal", "Party supplies"],
-    everyday: ["Bags & travel", "Pet supplies", "Candles & home fragrance"],
-  },
-  "pet-care": {
-    dogs: ["Collars & leashes", "Toys", "Beds", "Clothing"],
-    cats: ["Toys", "Beds & houses", "Grooming"],
-  },
-};
-
-const sectionTypes = (d: Department, s: Department["sections"][number]) =>
-  s.types.length ? s.types : TAX_TYPES[d.slug]?.[s.name.toLowerCase()] ?? [];
+/** Up to three links under a department in the menu: its sections for Clothing and Footwear, its product types elsewhere. */
+function menuLinks(d: Department): { t: string; href: string }[] {
+  const links = hasSectionAll(d)
+    ? d.sections.map((s) => ({ t: s.name, href: catalogHref({ dept: d.slug, g: s.slug }) }))
+    : d.sections.flatMap((s) => s.types.map((t) => ({ t, href: catalogHref({ dept: d.slug, g: s.slug, type: t }) })));
+  return links.slice(0, 3);
+}
 
 interface DayloraHeaderProps {
   cartCount: number;
@@ -81,20 +32,27 @@ interface DayloraHeaderProps {
   drawerOpen: boolean;
   /** Stable state setter (useState), so the listeners below can stay registered once. */
   setDrawerOpen: (open: boolean) => void;
+  /** Opens the cart panel. On /cart itself the button stays a plain link. */
+  onOpenCart: () => void;
 }
 
-/** Sticky header, desktop nav with the "All departments" mega menu, and the mobile drawer (FR-ST-01, FR-ST-02). */
-export function DayloraHeader({ cartCount, drawerOpen, setDrawerOpen }: DayloraHeaderProps) {
+/** Sticky header, nav with the "All departments" menu, and the mobile drawer (FR-ST-01, FR-ST-02). */
+export function DayloraHeader({ cartCount, drawerOpen, setDrawerOpen, onOpenCart }: DayloraHeaderProps) {
   const pathname = usePathname();
-  const departments = useStockedDepartments() ?? [];
+  const onHome = pathname === "/";
+  const saved = useSavedItems();
+  const stocked = useStockedDepartments();
+  const departments = stocked ?? [];
+  const hasDeals = useHasDeals() !== false;
   const user = useAuthStore((s) => s.user);
   // Auth and cart live in localStorage: render the signed-out state until mounted to match the server HTML.
   const [mounted, setMounted] = useState(false);
   const [deptMenuOpen, setDeptMenuOpen] = useState(false);
-  // The mega menu opens on the first department, as in the design.
-  const [activeDept, setActiveDept] = useState<string | null>(null);
   const [drawerExpanded, setDrawerExpanded] = useState<string | null>(null);
-  const deptRef = useRef<HTMLLIElement>(null);
+  const [raised, setRaised] = useState(false);
+  const [hidden, setHidden] = useState(false);
+  const headerRef = useRef<HTMLElement>(null);
+  const deptRef = useRef<HTMLDivElement>(null);
   const closeBtnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => setMounted(true), []);
@@ -102,7 +60,25 @@ export function DayloraHeader({ cartCount, drawerOpen, setDrawerOpen }: DayloraH
   const firstName = mounted && user ? user.fullName?.trim().split(/\s+/)[0] || null : null;
   const signedIn = mounted && !!user;
   const accountHref = signedIn ? "/account" : "/login";
-  const active = departments.find((d) => d.slug === activeDept) ?? departments[0];
+  const navDepartments = NAV_DEPARTMENTS.flatMap((slug) => departments.find((d) => d.slug === slug) ?? []);
+  const count = mounted ? cartCount : 0;
+  const savedCount = mounted ? saved.ids.size : 0;
+
+  // On the homepage the header steps aside while reading down and returns on the way up.
+  // Other pages have filters and summaries that stick right below it, so there it stays put.
+  useEffect(() => {
+    let last = window.scrollY;
+    const onScroll = () => {
+      const y = window.scrollY;
+      setRaised(y > 40);
+      if (Math.abs(y - last) <= 6) return;
+      setHidden(onHome && y > last && y > 260 && !headerRef.current?.contains(document.activeElement));
+      last = y;
+    };
+    setHidden(false);
+    window.addEventListener("scroll", onScroll, { passive: true });
+    return () => window.removeEventListener("scroll", onScroll);
+  }, [onHome]);
 
   // Close menus on Escape.
   useEffect(() => {
@@ -145,136 +121,123 @@ export function DayloraHeader({ cartCount, drawerOpen, setDrawerOpen }: DayloraH
 
   return (
     <>
-      <header className="header" data-note="FR-ST-01 · Header">
-        <div className="daylora-container">
-          <div className="header-row">
-            <button
-              className="icon-btn menu-btn"
-              id="menuBtn"
-              aria-label="Open menu"
-              aria-controls="drawer"
-              aria-expanded={drawerOpen}
-              onClick={() => setDrawerOpen(true)}
-            >
-              <DayloraIcon name="menu" />
-            </button>
+      <header
+        ref={headerRef}
+        className={`ec-header${raised ? " is-raised" : ""}${hidden ? " is-hidden" : ""}`}
+        onFocus={() => setHidden(false)}
+        data-note="FR-ST-01 · Header"
+      >
+        <div className="ec-w ec-header-row">
+          <button
+            className="ec-icon-btn ec-menu-btn"
+            aria-label="Open menu"
+            aria-controls="drawer"
+            aria-expanded={drawerOpen}
+            onClick={() => setDrawerOpen(true)}
+          >
+            <DayloraIcon name="ec-menu" />
+          </button>
 
-            <Link href="/" className="logo logo-solo" aria-label={`${BRAND_NAME} home`}>
-              <BrandMark full />
-            </Link>
+          <Link href="/" className="ec-logo" aria-label={`${BRAND_NAME} home`}>
+            <StoreLogo />
+          </Link>
 
-            <DayloraSearch id="q1" className="search-desktop" placeholder="Search products, brands and categories" />
+          <DayloraSearch id="q1" className="ec-search" placeholder="Search products, brands and categories..." />
 
+          <div className="ec-actions">
             <Link
               href={accountHref}
-              className="icon-btn"
+              className="ec-icon-btn"
               aria-label={signedIn ? "Your account" : "Sign in or view your account"}
               data-account
             >
-              <DayloraIcon name="user" />
-              <span className="label-desktop">{firstName ? `Hi, ${firstName}` : signedIn ? "Account" : "Sign in"}</span>
+              <DayloraIcon name="ec-user" />
+              <span className="ec-label">{firstName ? `Hi, ${firstName}` : signedIn ? "Account" : "Sign in"}</span>
             </Link>
-
-            <Link href="/cart" className="icon-btn" aria-label={`Cart, ${mounted ? cartCount : 0} items`}>
-              <DayloraIcon name="cart" />
-              <span className="label-desktop">Cart</span>
-              <span className="cart-count" id="cartCount" aria-live="polite">
-                {mounted ? cartCount : 0}
+            <Link
+              href={signedIn ? "/account#saved" : "/login"}
+              className="ec-icon-btn"
+              aria-label={`Saved items, ${savedCount}`}
+            >
+              <span className="ec-icon-wrap">
+                <DayloraIcon name="ec-heart" />
+                {savedCount > 0 && <span className="ec-badge">{savedCount}</span>}
               </span>
+              <span className="ec-label is-extra">Wishlist</span>
+            </Link>
+            <Link
+              href="/cart"
+              className="ec-icon-btn"
+              aria-label={`Cart, ${count} item${count === 1 ? "" : "s"}`}
+              onClick={(e) => {
+                if (pathname === "/cart" || e.metaKey || e.ctrlKey || e.shiftKey) return;
+                e.preventDefault();
+                onOpenCart();
+              }}
+            >
+              <span className="ec-icon-wrap">
+                <DayloraIcon name="ec-cart" />
+                <span className="ec-badge" aria-live="polite">
+                  {count}
+                </span>
+              </span>
+              <span className="ec-label is-extra">Cart</span>
             </Link>
           </div>
-
-          <DayloraSearch id="q2" className="search-mobile" placeholder="Search products, brands…" />
         </div>
 
-        {/* NAVIGATION (desktop) */}
-        <nav className="nav" aria-label="Main" data-note="FR-ST-01 · Navigation">
-          <div className="daylora-container">
-            <ul id="navList">
-              <li className="has-menu" ref={deptRef}>
-                <button
-                  className="all"
-                  id="deptBtn"
-                  aria-expanded={deptMenuOpen}
-                  aria-controls="deptMenu"
-                  onClick={() => {
-                    if (!deptMenuOpen) setActiveDept(departments[0]?.slug ?? null);
-                    setDeptMenuOpen(!deptMenuOpen);
-                  }}
-                >
-                  <DayloraIcon name="grid" />
-                  All departments
-                  <DayloraIcon name="chev" className="icon chev" />
-                </button>
-                <div
-                  className={`dept-menu${deptMenuOpen ? " open" : ""}${active && active.sections.length ? " has-pane" : ""}`}
-                  id="deptMenu"
-                >
-                  <div className="dm-list">
-                    {departments.map((d) => (
-                      <Link
-                        key={d.slug}
-                        href={catalogHref({ dept: d.slug })}
-                        className={`has-sub${d.slug === active?.slug ? " active" : ""}`}
-                        aria-haspopup={d.sections.length ? "true" : undefined}
-                        onMouseEnter={() => setActiveDept(d.slug)}
-                        onFocus={() => setActiveDept(d.slug)}
-                        onClick={closeAll}
-                      >
-                        <DayloraIcon name={d.icon} />
-                        {d.name}
-                        {d.sections.length > 0 && <DayloraIcon name="chev" className="icon sub-chev" />}
-                      </Link>
-                    ))}
-                  </div>
-                  <div className="dm-pane" aria-label={active ? `${active.name} sections` : "Department sections"}>
-                    {active?.sections.map((s) => (
-                      <div key={s.slug} className="dm-col">
-                        <h4>{s.name}</h4>
-                        {hasSectionAll(active) && (
-                          <Link href={catalogHref({ dept: active.slug, g: s.slug })} className="dm-all" onClick={closeAll}>
-                            Shop all {s.name.toLowerCase()}
-                          </Link>
-                        )}
-                        {sectionTypes(active, s).map((t) => (
-                          <Link key={t} href={catalogHref({ dept: active.slug, g: s.slug, type: t })} onClick={closeAll}>
-                            {t}
-                          </Link>
+        <nav className={`ec-w ec-nav${stocked && navDepartments.length < 4 ? " is-short" : ""}`} aria-label="Main" data-note="FR-ST-01 · Navigation">
+          <div className="ec-dd" ref={deptRef}>
+            <button
+              disabled={stocked?.length === 0} aria-expanded={deptMenuOpen} aria-controls="deptMenu" onClick={() => setDeptMenuOpen(!deptMenuOpen)}>
+              All departments
+              <DayloraIcon name="ec-chev" className="icon ec-chev" />
+            </button>
+            <ul className="ec-mega" id="deptMenu" hidden={!deptMenuOpen}>
+              {departments.map((d) => {
+                const links = menuLinks(d);
+                return (
+                  <li key={d.slug}>
+                    <Link href={catalogHref({ dept: d.slug })} className="ec-mega-dept" onClick={closeAll}>
+                      {d.name}
+                    </Link>
+                    {links.length > 0 && (
+                      <span>
+                        {links.map((l, i) => (
+                          <React.Fragment key={l.href}>
+                            {i > 0 && ", "}
+                            <Link href={l.href} onClick={closeAll}>
+                              {l.t}
+                            </Link>
+                          </React.Fragment>
                         ))}
-                      </div>
-                    ))}
-                    {active && (
-                      <div className="dm-col">
-                        <h4>Shop by</h4>
-                        {shopBy(active).map((i) => (
-                          <Link key={i.t} href={i.href} className={i.deals ? "dm-deals" : undefined} onClick={closeAll}>
-                            {i.t}
-                          </Link>
-                        ))}
-                        <Link href={catalogHref({ dept: active.slug })} className="dm-all" onClick={closeAll}>
-                          All {active.name.toLowerCase()}
-                        </Link>
-                      </div>
+                      </span>
                     )}
-                  </div>
-                </div>
-              </li>
-              <li>
-                <Link href={catalogHref({ deals: true })} className="deals-link">
-                  Today&apos;s deals
-                </Link>
-              </li>
-              <li>
-                <Link href={catalogHref({ new: true })}>New arrivals</Link>
-              </li>
-              <li className="nav-sell">
-                <Link href="/sell" aria-current={pathname === "/sell" ? "page" : undefined}>
-                  <DayloraIcon name="store" />
-                  Sell on {BRAND_NAME}
-                </Link>
-              </li>
+                  </li>
+                );
+              })}
             </ul>
           </div>
+          <button className="ec-nav-all" aria-controls="drawer" aria-expanded={drawerOpen} onClick={() => setDrawerOpen(true)}>
+            All departments
+          </button>
+          {hasDeals && (
+            <Link href={catalogHref({ deals: true })} className="ec-nav-deals">
+              <DayloraIcon name="ec-tag" />
+              Today&apos;s deals
+            </Link>
+          )}
+          <Link href={catalogHref({ new: true })}>New arrivals</Link>
+          {!stocked && NAV_DEPARTMENTS.map((slug) => <span key={slug} className="ec-sk ec-nav-sk" aria-hidden="true" />)}
+          {navDepartments.map((d) => (
+            <Link key={d.slug} href={catalogHref({ dept: d.slug })} className="ec-nav-dept">
+              {d.shortName}
+            </Link>
+          ))}
+          <Link href="/sell" className="ec-nav-sell" aria-current={pathname === "/sell" ? "page" : undefined}>
+            <DayloraIcon name="ec-store" />
+            Sell with us
+          </Link>
         </nav>
       </header>
 
@@ -293,10 +256,12 @@ export function DayloraHeader({ cartCount, drawerOpen, setDrawerOpen }: DayloraH
         <div className="drawer-body">
           <h3 className="t-eyebrow">Shop by department</h3>
           <div id="drawerList">
-            <Link href={catalogHref({ deals: true })} className="deals-link" onClick={closeAll}>
-              <DayloraIcon name="tag" />
-              Deals
-            </Link>
+            {hasDeals && (
+              <Link href={catalogHref({ deals: true })} className="deals-link" onClick={closeAll}>
+                <DayloraIcon name="tag" />
+                Deals
+              </Link>
+            )}
             {departments.map((d) => {
               const expanded = drawerExpanded === d.slug;
               const panelId = `drp-${d.slug}`;
@@ -324,7 +289,7 @@ export function DayloraHeader({ cartCount, drawerOpen, setDrawerOpen }: DayloraH
                             Shop all {s.name.toLowerCase()}
                           </Link>
                         )}
-                        {sectionTypes(d, s).map((t) => (
+                        {s.types.map((t) => (
                           <Link key={t} href={catalogHref({ dept: d.slug, g: s.slug, type: t })} onClick={closeAll}>
                             {t}
                           </Link>

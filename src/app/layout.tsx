@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import { Figtree, Inter } from "next/font/google";
 import { Syne } from "next/font/google";
 import "./globals.css";
 import "./daylora.css";
@@ -15,6 +15,7 @@ import "./daylora-checkout.css";
 import "./daylora-customer.css";
 import "./daylora-refine.css";
 import "./daylora-app.css";
+import "./daylora-storefront.css";
 import Script from "next/script";
 import { Toaster } from "@/components/ui/sonner";
 
@@ -23,13 +24,15 @@ const GA_ID = process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID;
 
 const syne = Syne({ subsets: ["latin"], variable: "--font-syne" });
 const inter = Inter({ subsets: ["latin"], variable: "--font-sans" });
+/** Storefront header, footer and homepage. */
+const figtree = Figtree({ subsets: ["latin"], variable: "--font-figtree" });
 
 export const metadata: Metadata = {
   // Absolute canonical and Open Graph URLs (NFR-04).
   metadataBase: new URL(process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000"),
   title: { default: "Ecommerce Collections", template: "%s | Ecommerce Collections" },
   description:
-    "Over 1,000 everyday essentials — from headphones to cookware — at prices that make sense.",
+    "Everyday essentials — from headphones to cookware — at prices that make sense.",
   // Added to a phone's home screen, the storefront opens like an app (design 01-homepage_1_2 v3).
   appleWebApp: { capable: true, title: "EC Store", statusBarStyle: "default" },
   other: { "mobile-web-app-capable": "yes" },
@@ -48,7 +51,7 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body className={`${inter.variable} ${syne.variable} font-sans antialiased`}>
+      <body className={`${inter.variable} ${syne.variable} ${figtree.variable} font-sans antialiased`}>
         {children}
         <Toaster />
         {GA_ID && (

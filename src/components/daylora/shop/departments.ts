@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import publicCategoryService from "@/services/public/category.service";
 import type { CategoryTreeNode } from "@/types/api/category.types";
+import { readPageCache, writePageCache } from "@/lib/pageCache";
 
 /**
  * Storefront departments (FR-ST-02). The live tree comes from
@@ -14,6 +15,8 @@ export interface DeptSection {
   slug: string;
   /** Product types with live products, e.g. "Jeans". Empty in the fallback. */
   types: string[];
+  /** Live products per entry of `types`, in the same order. */
+  typeCounts: number[];
 }
 
 export interface Department {
@@ -22,6 +25,8 @@ export interface Department {
   shortName: string;
   slug: string;
   icon: string;
+  /** Live products in the department; 0 in the fallback. */
+  productCount: number;
   sections: DeptSection[];
 }
 
@@ -52,7 +57,8 @@ const fallback = (name: string, slug: string, sections: [string, string][]): Dep
   shortName: SHORT_NAMES[slug] ?? name,
   slug,
   icon: deptIcon(slug),
-  sections: sections.map(([n, s]) => ({ name: n, slug: s, types: [] })),
+  productCount: 0,
+  sections: sections.map(([n, s]) => ({ name: n, slug: s, types: [], typeCounts: [] })),
 });
 
 /** The frozen taxonomy, in menu order. */
@@ -78,9 +84,15 @@ function fromTree(tree: CategoryTreeNode[]): Department[] {
       shortName: SHORT_NAMES[d.slug] ?? d.name,
       slug: d.slug,
       icon: deptIcon(d.slug),
+      productCount: d.productCount,
       sections: [...(d.subcategories ?? [])]
         .sort((a, b) => a.position - b.position)
-        .map((s) => ({ name: s.name, slug: s.slug, types: (s.productTypes ?? []).map((t) => t.name) })),
+        .map((s) => ({
+          name: s.name,
+          slug: s.slug,
+          types: (s.productTypes ?? []).map((t) => t.name),
+          typeCounts: (s.productTypes ?? []).map((t) => t.productCount),
+        })),
     }));
 }
 
@@ -92,6 +104,7 @@ const stockedTree = (tree: CategoryTreeNode[]) =>
 
 let cached: Department[] | null = null;
 let cachedStocked: Department[] | null = null;
+const STOCKED_KEY = "departments";
 let pending: Promise<Department[]> | null = null;
 
 /** The department tree, fetched once per page load and shared by every caller. */
@@ -103,6 +116,7 @@ export function loadDepartments(): Promise<Department[]> {
       const tree = res.data.data ?? [];
       cached = tree.length ? fromTree(tree) : FALLBACK_DEPARTMENTS;
       cachedStocked = tree.length ? fromTree(stockedTree(tree)) : FALLBACK_DEPARTMENTS;
+      if (tree.length) writePageCache(STOCKED_KEY, cachedStocked);
       return cached;
     })
     .catch(() => {
@@ -133,7 +147,8 @@ export function useStockedDepartments(): Department[] | null {
   const [depts, setDepts] = useState<Department[] | null>(cachedStocked);
   useEffect(() => {
     let live = true;
-    loadDepartments().then(() => live && setDepts(cachedStocked ?? FALLBACK_DEPARTMENTS));
+    if (!cachedStocked) setDepts(readPageCache<Department[]>(STOCKED_KEY));
+    loadDepartments().then(() => live && setDepts((d) => cachedStocked ?? d ?? FALLBACK_DEPARTMENTS));
     return () => {
       live = false;
     };

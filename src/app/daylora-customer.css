@@ -375,7 +375,7 @@
 
 /* print: the invoice alone (and any other account page without the chrome) */
 @media print{
-  header,footer,.announce,.cx .crumbs,.cx .acct-nav,.cx .mback,.cx .back-link,.cx .inv-acts,.toast,.skip{display:none!important}
+  header,footer,.cx .crumbs,.cx .acct-nav,.cx .mback,.cx .back-link,.cx .inv-acts,.toast,.skip{display:none!important}
   .cx.pg{background:#fff;padding:0}
   .cx .acct-grid{display:block}
   .cx .inv{border:0;padding:0}

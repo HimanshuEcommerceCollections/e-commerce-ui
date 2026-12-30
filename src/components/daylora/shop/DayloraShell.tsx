@@ -3,11 +3,13 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { useCartStore } from "@/store/useCartStore";
+import { useCartPanel } from "@/store/useCartPanel";
 import { DayloraSvgSprite } from "../DayloraIcons";
 import { DayloraAnnouncementBar } from "../DayloraAnnouncement";
 import { DayloraHeader } from "../DayloraHeader";
 import { DayloraFooter } from "../DayloraFooter";
 import { DayloraTabBar } from "./DayloraTabBar";
+import { DayloraCartPanel } from "./DayloraCartPanel";
 
 /** Pages that bring their own minimal header and footer (designs 05 and 06). */
 const OWN_CHROME = ["/checkout", "/order-confirmation"];
@@ -28,6 +30,7 @@ export function DayloraShell({ children }: { children: ReactNode }) {
   const cartCount = useCartStore((s) => s.count());
   const refresh = useCartStore((s) => s.refresh);
   const [drawerOpen, setDrawerOpen] = useState(false);
+  const openCart = useCartPanel((s) => s.show);
 
   // Price the cart once per visit so the header count reflects the server (guests and customers alike).
   useEffect(() => {
@@ -50,9 +53,10 @@ export function DayloraShell({ children }: { children: ReactNode }) {
         Skip to content
       </a>
       <DayloraAnnouncementBar />
-      <DayloraHeader cartCount={cartCount} drawerOpen={drawerOpen} setDrawerOpen={setDrawerOpen} />
+      <DayloraHeader cartCount={cartCount} drawerOpen={drawerOpen} setDrawerOpen={setDrawerOpen} onOpenCart={openCart} />
       {children}
       <DayloraFooter />
+      <DayloraCartPanel />
       {!under(pathname, NO_TAB_BAR) && (
         <DayloraTabBar cartCount={cartCount} drawerOpen={drawerOpen} setDrawerOpen={setDrawerOpen} />
       )}

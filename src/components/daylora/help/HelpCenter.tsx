@@ -553,12 +553,6 @@ function ContactPage() {
         )}
         <div className="ways">
           <div className="way">
-            <DayloraIcon name="headset" />
-            <span>
-              <b>Live chat</b>8 AM – 8 PM ET, 7 days a week
-            </span>
-          </div>
-          <div className="way">
             <DayloraIcon name="truck" />
             <span>
               <b>Where&apos;s my order?</b>
